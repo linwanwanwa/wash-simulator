@@ -1,0 +1,35 @@
+name: import-assets
+
+on:
+  push:
+    paths:
+      - '.github/workflows/import-assets.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download package
+        run: |
+          curl -L --fail -o /tmp/pkg.zip "https://aka.doubaocdn.com/s/IkeG2PtkYR"
+          ls -l /tmp/pkg.zip
+          mkdir -p /tmp/pkg && unzip -o -q /tmp/pkg.zip -d /tmp/pkg
+          ls -la /tmp/pkg | head -20
+      - name: Copy files
+        run: |
+          SRC=/tmp/pkg
+          if [ -d "$SRC/wash-mobile" ]; then SRC="$SRC/wash-mobile"; fi
+          rm -rf assets/embed assets/cars3d src
+          cp -r "$SRC/assets" ./assets
+          cp -r "$SRC/src" ./src
+          cp "$SRC/index.html" ./index.html
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: 导入全分辨率车辆贴图与手机端入口（自动）" || echo "nothing to commit"
+          git push
