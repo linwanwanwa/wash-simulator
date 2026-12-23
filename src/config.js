@@ -1,0 +1,85 @@
+/* 洗车模拟器 · M1 数值配置（与 docs/wash-design.md v1.1 第 1 章一致） */
+window.WASH = window.WASH || {};
+
+WASH.CFG = {
+  W: 750, H: 1334,
+  HUD_H: 170,
+  FLOOR_Y: 838,
+  CAR_X: 375,
+  PANEL_Y: 880,
+
+  chapter: { no: 1, title: '开张大吉', target: 1000 },
+
+  // 第 1 章车型（B 基础小费，m 泥块数）
+  vehicles: [
+    { id: 'tricycle', name: '三轮车',       B: 12, m: 4 },
+    { id: 'scooter',  name: '电瓶车',       B: 24, m: 5 },
+    { id: 'sedanA',   name: '珊瑚红小轿车', B: 48, m: 6 },
+    { id: 'sedanB',   name: '薄荷绿小方盒', B: 48, m: 6 },
+    { id: 'sedanC',   name: '姜黄小跑车',   B: 48, m: 6 },
+  ],
+
+  // 第 1 章升级：成本 = base × 2^等级
+  upgrades: [
+    { id: 'gun',    name: '高压水枪', glyph: '水', color: '#2f9bff', base: 20,  effect: '手动擦除速度 +20%/级' },
+    { id: 'sponge', name: '海绵',     glyph: '绵', color: '#ffb020', base: 30,  effect: '单块收益 +15%/级' },
+    { id: 'towel',  name: '吸水毛巾', glyph: '巾', color: '#2fbf71', base: 60,  effect: '结算收益 +15%/级' },
+    { id: 'sign',   name: '招牌',     glyph: '牌', color: '#b06bff', base: 100, effect: '全局小费 +8%/级' },
+  ],
+
+  // 手感参数
+  BRUSH_R: 44,        // 水枪刷子"屏幕半径"（特写时屏幕大小恒定，换算到世界半径 = BRUSH_R / zoom）
+  ERASE_RATE: 16,     // 擦除强度（每秒等效"完全擦除"次数，配合按压时间控制单块耗时）
+  CAR_GAP: 0.55,      // 车辆间隔（秒）
+  ENTER_T: 0.6,       // 进场时间
+  LEAVE_T: 0.55,      // 离场时间
+  SETTLE_HOLD: 1.05,  // 结算停留展示时间
+  CAM_INTRO_T: 0.60,  // 镜头推近第一个部位
+  CAM_NEXT_T: 0.62,   // 部位之间镜头过渡
+  CAM_BACK_T: 0.50,   // 洗完拉回全景
+  VIEW_FADE_T: 0.22,  // 机位贴图交叉淡入时长（秒）
+  STAGE_DONE_HOLD: 0.45, // 部位洗净后的停顿
+
+  // 泥渍统计：用 1/STAT_K 缩略图采样脏像素，进度 = 1 − 剩余脏像素 / 初始脏像素
+  STAT_K: 5,          // 缩略采样比例
+  STAT_EVERY: 0.07,   // 每隔多少秒重新统计一次
+
+  // 卷帘门场景切换动画时长（秒）
+  SHUT_CLOSE: 0.70,
+  SHUT_HOLD: 0.85,
+  SHUT_OPEN: 0.75,
+
+  // 多家洗车房（同一套布局，不同配色 / 招牌 / 海报；切换时用卷帘门动画过渡）
+  stores: [
+    {
+      name: '老王洗车房', tag: '巷口老店',
+      signBg: '#d94a2b', signFg: '#fff3d6',
+      wallTop: '#fbe9c8', wallBot: '#f1d1a0', stripe: '#f7ddb3',
+      wainscot: '#c98a4b', wainscotTop: '#e0a868',
+      floorA: '#cf8050', floorB: '#bd6e41', grid: '#7a4322',
+      puddle: 'rgba(214,240,250,0.78)',
+      poster: { bg: '#fff3d6', title: '洗车', price: '¥5', sub: '开业大吉' },
+      shelf: ['#d94a2b', '#2a9d8f', '#f2a93b', '#3d7fb8']
+    },
+    {
+      name: '阿珠洗车铺', tag: '街角新店',
+      signBg: '#2a9d8f', signFg: '#f4fff9',
+      wallTop: '#e3f5ea', wallBot: '#c8ead9', stripe: '#d5efe2',
+      wainscot: '#3d9c8c', wainscotTop: '#5cbcab',
+      floorA: '#94c9b8', floorB: '#82bfad', grid: '#2f6659',
+      puddle: 'rgba(232,250,255,0.82)',
+      poster: { bg: '#fff0f4', title: '打蜡', price: '¥8', sub: '亮到反光' },
+      shelf: ['#e2578a', '#ffd25a', '#3d7fb8', '#d94a2b']
+    },
+    {
+      name: '海风洗车行', tag: '码头分店',
+      signBg: '#2f6fa8', signFg: '#f2fbff',
+      wallTop: '#d8eefb', wallBot: '#b9ddf1', stripe: '#c8e5f6',
+      wainscot: '#3d7fb8', wainscotTop: '#5c9bd1',
+      floorA: '#86b8d9', floorB: '#74a9cd', grid: '#2e5a7a',
+      puddle: 'rgba(238,251,255,0.85)',
+      poster: { bg: '#fff7d6', title: '精洗', price: '¥12', sub: '海风套餐' },
+      shelf: ['#f2a93b', '#d94a2b', '#2a9d8f', '#3d7fb8']
+    }
+  ],
+};
