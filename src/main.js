@@ -47,6 +47,8 @@
     openBannerT: 0,    // 新章节开场横幅
     page: 0,           // 升级面板页码
     autoT: 0,          // 自动擦除的水泡粒子节流
+    resetArm: 0,       // 「重置」按钮二次确认截止时间
+    saveErr: '',       // 存档异常信息（仅调试）
     state: 'gap',      // enter | wash | settled | leave | gap
     stateT: 0,
     car: null,
@@ -66,6 +68,47 @@
   };
 
   function store() { return CFG.stores[G.shop]; }
+
+  /* ==================== 本地存档（localStorage） ==================== */
+  var SAVE_KEY = 'wash_sim_save_v1';
+  function saveGame() {
+    try {
+      var d = {
+        v: 1, money: G.money, cum: G.cum, L: G.L, carsWashed: G.carsWashed,
+        chapter: G.chapter, chapterBase: G.chapterBase, chapterDone: G.chapterDone,
+        shop: G.shop, t: Date.now()
+      };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(d));
+      return true;
+    } catch (e) { G.saveErr = String(e); return false; }
+  }
+  function loadGame() {
+    try {
+      var raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      var d = JSON.parse(raw);
+      if (!d || d.v !== 1) return false;
+      if (typeof d.money === 'number' && isFinite(d.money)) G.money = Math.max(0, d.money);
+      if (typeof d.cum === 'number' && isFinite(d.cum)) G.cum = Math.max(0, d.cum);
+      if (typeof d.carsWashed === 'number' && isFinite(d.carsWashed)) G.carsWashed = Math.max(0, Math.floor(d.carsWashed));
+      if (typeof d.chapter === 'number') G.chapter = Math.max(0, Math.min(CFG.chapters.length - 1, Math.floor(d.chapter)));
+      if (typeof d.chapterBase === 'number' && isFinite(d.chapterBase)) G.chapterBase = Math.max(0, d.chapterBase);
+      G.chapterDone = !!d.chapterDone;
+      if (typeof d.shop === 'number') G.shop = Math.max(0, Math.min(CFG.stores.length - 1, Math.floor(d.shop)));
+      if (d.L) for (var k in G.L) if (G.L.hasOwnProperty(k) && typeof d.L[k] === 'number' && isFinite(d.L[k])) G.L[k] = Math.max(0, Math.floor(d.L[k]));
+      return true;
+    } catch (e) { return false; }
+  }
+  function resetGame() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    G.money = 0; G.cum = 0; G.carsWashed = 0;
+    for (var k in G.L) if (G.L.hasOwnProperty(k)) G.L[k] = 0;
+    G.chapter = 0; G.chapterBase = 0; G.chapterDone = false; G.bannerT = 0; G.openBannerT = 0; G.page = 0; G.shop = 0;
+    G.car = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
+    G.cam = fullView(); G.camAnim = null; G.parts.length = 0; G.pops.length = 0; G.resetArm = 0;
+    G.pointer.down = false; SFX.spray(false);
+    G.cards = {};
+  }
 
   /* ==================== 相机（世界 ↔ 屏幕） ==================== */
   function fullView() { return { x: 375, y: 520, z: 1 }; }
@@ -356,6 +399,7 @@
     }
     SFX.coin();
     checkChapter();
+    saveGame();
   }
 
   function stageDoneFx(car, st) {
@@ -400,6 +444,7 @@
     });
     SFX.settle(perfect);
     checkChapter();
+    saveGame();
   }
 
   function checkChapter() {
@@ -436,6 +481,7 @@
     G.cam = fullView(); G.camAnim = null;
     G.parts.length = 0; G.pops.length = 0;
     G.state = 'gap'; G.stateT = 0;
+    saveGame();
   }
 
   /* ==================== 多家洗车房：卷帘门切换 ==================== */
@@ -465,7 +511,7 @@
       if (sh.phase === 'close' && sh.t >= CFG.SHUT_CLOSE) {
         sh.phase = 'hold'; sh.t = 0;
         if (sh.kind === 'chapter') applyNextChapter();
-        else G.shop = sh.to;
+        else { G.shop = sh.to; saveGame(); }
       } else if (sh.phase === 'hold' && sh.t >= CFG.SHUT_HOLD) {
         sh.phase = 'open'; sh.t = 0;
       } else if (sh.phase === 'open' && sh.t >= CFG.SHUT_OPEN) {
@@ -568,6 +614,7 @@
   }
   function settleButtonRect() { return { x: 375 - 150, y: 748, w: 300, h: 78 }; }
   function switchBtnRect() { return { x: 336, y: 196, w: 178, h: 60 }; }
+  function resetBtnRect() { return { x: 372, y: 112, w: 112, h: 30 }; }
 
   /* ==================== 场景绘制（手绘卡通，世界坐标） ==================== */
   var WALL_BOT = 806;
@@ -1113,6 +1160,15 @@
       ctx.fill();
       ctx.restore();
     }
+
+    // 重置存档（连续点两次确认）
+    var rb = resetBtnRect();
+    var armed = G.resetArm > G.time;
+    T.box(ctx, rb.x, rb.y, rb.w, rb.h, 15, armed ? T.red : '#ecd3aa', { lw: 3.5 });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = armed ? '#fff8ea' : T.ink2; ctx.font = 'bold 18px ' + FONT;
+    ctx.fillText(armed ? '确认重置?' : '重置存档', rb.x + rb.w / 2, rb.y + rb.h / 2 + 1);
+    ctx.textBaseline = 'alphabetic';
   }
 
   function drawCard(u, x, y, w, h, cost, can) {
@@ -1341,6 +1397,13 @@
     G.pointer.x = Math.max(0, Math.min(W, p.x));
     G.pointer.y = Math.max(0, Math.min(H, p.y));
 
+    // 重置存档（连续点两次确认）
+    if (pointIn(p, resetBtnRect())) {
+      if (G.resetArm > G.time) { resetGame(); }
+      else { G.resetArm = G.time + 2.5; }
+      return;
+    }
+
     // 章节完成横幅：点「前往第 N 章」
     if (G.chapterDone && G.bannerT <= 0 && G.chapter < CFG.chapters.length - 1) {
       if (pointIn(p, nextChapterRect())) { startNextChapter(); return; }
@@ -1387,6 +1450,7 @@
     var c = upgradeCost(u);
     if (G.money >= c) {
       G.money -= c; G.L[u.id]++;
+      saveGame();
       SFX.buy();
       G.pops.push({
         x: 375, y: 905, vy: -55, life: 0.85, max: 0.85,
@@ -1407,6 +1471,9 @@
 
   /* ==================== 启动 ==================== */
   G.state = 'gap'; G.stateT = 0.12;
+  var _restored = loadGame();   // 读取本地存档（无存档则从头开始）
+  window.addEventListener('pagehide', function () { saveGame(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) saveGame(); });
 
   // 调试钩子（无头截图 / 数值自检用，不影响正常游玩）
   WASH._dbg = {
@@ -1416,7 +1483,8 @@
     startNextChapter: startNextChapter, checkChapter: checkChapter, nextChapterRect: nextChapterRect,
     panelTabs: panelTabs, curTab: curTab, tabRect: tabRect, cardRect: cardRect,
     autoRate: autoRate, waxMult: waxMult, gMult: gMult, upgradeCost: upgradeCost, curChapter: curChapter,
-    storeTip: storeTip, storeWax: storeWax, storeHeavyW: storeHeavyW, spawnCar: spawnCar, pickWeighted: pickWeighted
+    storeTip: storeTip, storeWax: storeWax, storeHeavyW: storeHeavyW, spawnCar: spawnCar, pickWeighted: pickWeighted,
+    saveGame: saveGame, loadGame: loadGame, resetGame: resetGame, resetBtnRect: resetBtnRect, SAVE_KEY: SAVE_KEY, restored: function () { return _restored; }
   };
 
   var last = 0;
