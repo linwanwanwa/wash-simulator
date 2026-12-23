@@ -71,9 +71,11 @@ WASH.CFG = {
   SHUT_OPEN: 0.75,
 
   // 多家洗车房（同一套布局，不同配色 / 招牌 / 海报；切换时用卷帘门动画过渡）
+  // 每家一个专属加成：tip 老客小费（全局收益倍率）、wax 完美奖励、heavyW 面包车/SUV 出现权重
   stores: [
     {
       name: '老王洗车房', tag: '巷口老店',
+      tip: 0.10, effect: '老客小费 +10%',
       signBg: '#d94a2b', signFg: '#fff3d6',
       wallTop: '#fbe9c8', wallBot: '#f1d1a0', stripe: '#f7ddb3',
       wainscot: '#c98a4b', wainscotTop: '#e0a868',
@@ -84,6 +86,7 @@ WASH.CFG = {
     },
     {
       name: '阿珠洗车铺', tag: '街角新店',
+      wax: 0.15, effect: '完美奖励 +15%',
       signBg: '#2a9d8f', signFg: '#f4fff9',
       wallTop: '#e3f5ea', wallBot: '#c8ead9', stripe: '#d5efe2',
       wainscot: '#3d9c8c', wainscotTop: '#5cbcab',
@@ -94,6 +97,7 @@ WASH.CFG = {
     },
     {
       name: '海风洗车行', tag: '码头分店',
+      heavyW: 2.5, effect: '面包车/SUV 更常来',
       signBg: '#2f6fa8', signFg: '#f2fbff',
       wallTop: '#d8eefb', wallBot: '#b9ddf1', stripe: '#c8e5f6',
       wainscot: '#3d7fb8', wainscotTop: '#5c9bd1',

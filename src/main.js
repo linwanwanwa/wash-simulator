@@ -128,11 +128,15 @@
   function curTab() { var t = panelTabs(); return t[Math.min(G.page, t.length - 1)]; }
 
   /* ==================== 公式（与设计文档一致） ==================== */
-  function gMult() { return (1 + 0.08 * G.L.sign) * (1 + 0.12 * G.L.renov); }
+  // 店铺专属加成：老王 小费 +10% → 乘进全局倍率；阿珠 完美奖励 +15% → 乘进车蜡倍率；海风 面包车/SUV 权重 ×2.5
+  function storeTip() { return store().tip || 0; }
+  function storeWax() { return store().wax || 0; }
+  function storeHeavyW() { return store().heavyW || 1; }
+  function gMult() { return (1 + 0.08 * G.L.sign) * (1 + 0.12 * G.L.renov) * (1 + storeTip()); }
   function singleMult() { return 1 + 0.15 * G.L.sponge; }
   function settleMult() { return 1 + 0.15 * G.L.towel; }
   function manualSpeed() { return 1.0 * (1 + 0.20 * G.L.gun); }
-  function waxMult() { return 1 + 0.20 * G.L.wax; }
+  function waxMult() { return (1 + 0.20 * G.L.wax) * (1 + storeWax()); }
   function autoRate() { return 0.5 * G.L.auto + 0.4 * G.L.pot; }   // 自动擦除（块/秒）
   function upgradeCost(u) { return Math.round(u.base * Math.pow(2, G.L[u.id])); }
   function fmtInt(n) { return Math.max(0, Math.floor(n)).toLocaleString('en-US'); }
@@ -218,6 +222,19 @@
     car.clean = totInit > 0 ? Math.max(0, Math.min(1, 1 - totLeft / totInit)) : 1;
   }
 
+  // 加权随机：海风洗车行让面包车 / SUV（heavy）权重 ×2.5（storeHeavyW），其余车权重 1
+  function pickWeighted(list) {
+    var ws = [], wsum = 0;
+    for (var w = 0; w < list.length; w++) {
+      var hv = list[w].id === 'van' || list[w].id === 'suv';
+      var wt = hv ? storeHeavyW() : 1;
+      ws.push(wt); wsum += wt;
+    }
+    var roll = Math.random() * wsum, acc = 0;
+    for (var q = 0; q < list.length; q++) { acc += ws[q]; if (roll < acc) return list[q]; }
+    return list[list.length - 1];
+  }
+
   /* ==================== 车辆与清洗 ==================== */
   function spawnCar() {
     var ids = curChapter().vehicles, list = [];
@@ -227,7 +244,7 @@
       for (var f = 0; f < list.length; f++) if (list[f].id === window.WASH_FORCE_VEH) veh = list[f];
       if (!veh) veh = vehicleById(window.WASH_FORCE_VEH);   // 截图/自检用：允许强指定非本章车型
     }
-    if (!veh) veh = list[Math.floor(Math.random() * list.length)];
+    if (!veh) veh = pickWeighted(list);
     var defs = WASH.STAGES[veh.id];
     var stages = [];
     for (var i = 0; i < defs.length; i++) {
@@ -1030,13 +1047,16 @@
         var target = CFG.stores[sh.to];
         T.box(ctx, bx, by, 440, 160, 24, target.signBg, { lw: 7 });
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = target.signFg; ctx.font = 'bold 44px ' + FONT;
-        ctx.fillText('即将前往', 375, by + 40);
-        ctx.font = 'bold 56px ' + FONT;
-        ctx.fillText(target.name, 375, by + 96);
-        ctx.font = 'bold 22px ' + FONT;
-        ctx.fillStyle = 'rgba(255,255,255,0.85)';
-        ctx.fillText('第 ' + (sh.to + 1) + ' / ' + CFG.stores.length + ' 家 · ' + target.tag, 375, by + 140);
+        ctx.fillStyle = target.signFg; ctx.font = 'bold 38px ' + FONT;
+        ctx.fillText('即将前往 · 第 ' + (sh.to + 1) + '/' + CFG.stores.length + ' 家', 375, by + 34);
+        ctx.font = 'bold 52px ' + FONT;
+        ctx.fillText(target.name, 375, by + 86);
+        ctx.font = 'bold 19px ' + FONT;
+        ctx.fillStyle = 'rgba(255,255,255,0.82)';
+        ctx.fillText(target.tag, 375, by + 122);
+        ctx.font = 'bold 21px ' + FONT;
+        ctx.fillStyle = '#fff3d6';
+        ctx.fillText('专属加成：' + target.effect, 375, by + 147);
       }
       ctx.restore();
       ctx.textBaseline = 'alphabetic';
@@ -1049,8 +1069,10 @@
     T.box(ctx, r.x + 4, r.y + 5, r.w, r.h, 16, 'rgba(53,35,26,0.20)', { lw: 0 });
     T.box(ctx, r.x, r.y, r.w, r.h, 16, T.card, { lw: 5 });
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = T.ink; ctx.font = 'bold 24px ' + FONT;
-    ctx.fillText('换店 ' + (G.shop + 1) + '/' + CFG.stores.length, r.x + r.w / 2, r.y + r.h / 2 + 1);
+    ctx.fillStyle = T.ink; ctx.font = 'bold 23px ' + FONT;
+    ctx.fillText('换店 ' + (G.shop + 1) + '/' + CFG.stores.length, r.x + r.w / 2, r.y + 21);
+    ctx.fillStyle = T.red; ctx.font = 'bold 17px ' + FONT;
+    ctx.fillText(store().effect, r.x + r.w / 2, r.y + 45);
     ctx.textBaseline = 'alphabetic';
   }
 
@@ -1393,7 +1415,8 @@
     toWorld: toWorld, toScreen: toScreen, updateStats: updateStats,
     startNextChapter: startNextChapter, checkChapter: checkChapter, nextChapterRect: nextChapterRect,
     panelTabs: panelTabs, curTab: curTab, tabRect: tabRect, cardRect: cardRect,
-    autoRate: autoRate, waxMult: waxMult, gMult: gMult, upgradeCost: upgradeCost, curChapter: curChapter
+    autoRate: autoRate, waxMult: waxMult, gMult: gMult, upgradeCost: upgradeCost, curChapter: curChapter,
+    storeTip: storeTip, storeWax: storeWax, storeHeavyW: storeHeavyW, spawnCar: spawnCar, pickWeighted: pickWeighted
   };
 
   var last = 0;
