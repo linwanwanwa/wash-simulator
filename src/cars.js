@@ -56,7 +56,10 @@ window.WASH = window.WASH || {};
     tricycle: { img: _resBase + 'assets/cars3d/tricycle_q34.png', iw: 1167, ih: 686, px: 2.5, ax: 583.2, ay: 588.6 },
     van:      { img: _resBase + 'assets/cars3d/van_q34.png',      iw: 1408, ih: 756, px: 2.5, ax: 703.8, ay: 646.4 },
     suv:      { img: _resBase + 'assets/cars3d/suv_q34.png',      iw: 1419, ih: 759, px: 2.5, ax: 709.5, ay: 649.3 },
-    sport:    { img: _resBase + 'assets/cars3d/sport_q34.png',    iw: 1357, ih: 562, px: 2.5, ax: 678.4, ay: 454.9 }
+    sport:    { img: _resBase + 'assets/cars3d/sport_q34.png',    iw: 1357, ih: 562, px: 2.5, ax: 678.4, ay: 454.9 },
+    bus:      { img: _resBase + 'assets/cars3d/bus_q34.png',      iw: 1621, ih: 838, px: 2.5, ax: 810.4, ay: 717.4 },
+    truck:    { img: _resBase + 'assets/cars3d/truck_q34.png',    iw: 1651, ih: 808, px: 2.5, ax: 825.4, ay: 684.9 },
+    mixer:    { img: _resBase + 'assets/cars3d/mixer_q34.png',    iw: 1700, ih: 822, px: 2.5, ax: 849.7, ay: 696.8 }
   };
   W.CAR3D = CAR3D;
   W.SPRITE_S = 1.06;
@@ -280,6 +283,9 @@ window.WASH = window.WASH || {};
   CARS.van   = { w: 620, h: 350, sprite: CAR3D.van,   draw: CARS.sedan.draw };
   CARS.suv   = { w: 620, h: 350, sprite: CAR3D.suv,   draw: CARS.sedan.draw };
   CARS.sport = { w: 600, h: 280, sprite: CAR3D.sport, draw: CARS.sedan.draw };
+  CARS.bus   = { w: 680, h: 360, sprite: CAR3D.bus,   draw: CARS.sedan.draw };
+  CARS.truck = { w: 680, h: 350, sprite: CAR3D.truck, draw: CARS.sedan.draw };
+  CARS.mixer = { w: 700, h: 350, sprite: CAR3D.mixer, draw: CARS.sedan.draw };
 
   /* ================= 分部位（固定顺序：前 → 侧 → 上 → 后） =================
    * fx / fy：镜头聚焦点（车身局部坐标）；zoom：特写倍数；count：该部位泥块数；area：泥块生成区域
@@ -334,6 +340,25 @@ window.WASH = window.WASH || {};
       { id: 'side',  name: '侧面',     fx: 0,    fy: -68, zoom: 1.55, count: 2, area: { x0: -46,  x1: 46,  y0: -96,  y1: -38, rMin: 22, rMax: 28 } },
       { id: 'top',   name: '车顶',     fx: 28,   fy: -128, zoom: 1.55, count: 1, area: { x0: -2,   x1: 62,  y0: -140, y1: -116, rMin: 17, rMax: 21 } },
       { id: 'back',  name: '车尾',     fx: 142,  fy: -72, zoom: 1.65, count: 2, area: { x0: 100,  x1: 178, y0: -98,  y1: -44, rMin: 22, rMax: 28 } }
+    ],
+    /* ---- 第 3 章车型（大车：块数多、泥块大，单车收入高） ---- */
+    bus: [
+      { id: 'front', name: '前盖板',   fx: -286, fy: -66, zoom: 1.65, count: 2, area: { x0: -316, x1: -216, y0: -96,  y1: -38,  rMin: 24, rMax: 30 } },
+      { id: 'side',  name: '侧面',     fx: -20,  fy: -52, zoom: 1.55, count: 3, area: { x0: -180, x1: 160,  y0: -114, y1: -22,  rMin: 24, rMax: 30 } },
+      { id: 'top',   name: '车顶',     fx: 40,   fy: -148, zoom: 1.55, count: 3, area: { x0: -60,  x1: 170,  y0: -170, y1: -128, rMin: 20, rMax: 25 } },
+      { id: 'back',  name: '车尾',     fx: 286,  fy: -66, zoom: 1.65, count: 2, area: { x0: 236,  x1: 320,  y0: -100, y1: -34,  rMin: 24, rMax: 30 } }
+    ],
+    truck: [
+      { id: 'front', name: '前盖板',   fx: -290, fy: -58, zoom: 1.65, count: 2, area: { x0: -320, x1: -232, y0: -92,  y1: -26,  rMin: 24, rMax: 30 } },
+      { id: 'side',  name: '侧面',     fx: 50,   fy: -64, zoom: 1.55, count: 3, area: { x0: -140, x1: 236,  y0: -118, y1: -22,  rMin: 24, rMax: 30 } },
+      { id: 'top',   name: '车顶',     fx: 96,   fy: -134, zoom: 1.55, count: 2, area: { x0: 12,   x1: 228,  y0: -156, y1: -118, rMin: 20, rMax: 25 } },
+      { id: 'back',  name: '车尾',     fx: 290,  fy: -72, zoom: 1.65, count: 3, area: { x0: 244,  x1: 326,  y0: -112, y1: -30,  rMin: 24, rMax: 30 } }
+    ],
+    mixer: [
+      { id: 'front', name: '前盖板',   fx: -292, fy: -62, zoom: 1.65, count: 2, area: { x0: -324, x1: -234, y0: -98,  y1: -30,  rMin: 24, rMax: 30 } },
+      { id: 'side',  name: '侧面',     fx: 30,   fy: -88, zoom: 1.55, count: 4, area: { x0: -70,  x1: 196,  y0: -140, y1: -36,  rMin: 24, rMax: 30 } },
+      { id: 'top',   name: '车顶',     fx: 70,   fy: -148, zoom: 1.55, count: 3, area: { x0: -40,  x1: 180,  y0: -166, y1: -126, rMin: 20, rMax: 25 } },
+      { id: 'back',  name: '车尾',     fx: 298,  fy: -84, zoom: 1.65, count: 3, area: { x0: 244,  x1: 332,  y0: -124, y1: -40,  rMin: 24, rMax: 30 } }
     ]
   };
 

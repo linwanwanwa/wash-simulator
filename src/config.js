@@ -21,6 +21,11 @@ WASH.CFG = {
       no: 2, title: '街坊口碑', target: 50000, tagline: '名气传开了，面包车、SUV、跑车都来了',
       vehicles: ['van', 'suv', 'sport'],
       upgrades: ['pot', 'wax', 'auto', 'renov']
+    },
+    {
+      no: 3, title: '车队上门', abs: 2000000, target: 1949000, tagline: '公交公司和工地队长找上门，大车车队来了',
+      vehicles: ['bus', 'truck', 'mixer'],
+      upgrades: ['brush', 'conv', 'member']
     }
   ],
 
@@ -33,10 +38,13 @@ WASH.CFG = {
     { id: 'sedanC',   name: '姜黄小跑车',   B: 48, m: 6, ch: 1 },
     { id: 'van',      name: '奶油面包车',   B: 80, m: 7, ch: 2 },
     { id: 'suv',      name: '森林越野SUV',  B: 160, m: 8, ch: 2 },
-    { id: 'sport',    name: '烈焰跑车',     B: 320, m: 8, ch: 2 }
+    { id: 'sport',    name: '烈焰跑车',     B: 320,  m: 8,  ch: 2 },
+    { id: 'bus',      name: '城市公交车',   B: 400,  m: 10, ch: 3 },
+    { id: 'truck',    name: '大卡车',       B: 800,  m: 10, ch: 3 },
+    { id: 'mixer',    name: '混凝土搅拌车', B: 1600, m: 12, ch: 3 }
   ],
 
-  // 全部升级：成本 = base × 2^等级（M2 新增 4 项第 2 章解锁）
+  // 全部升级：成本 = base × 2^等级（第 3 章新增 3 项；传送带满级 23 级）
   upgrades: [
     { id: 'gun',    name: '高压水枪', glyph: '水', color: '#2f9bff', base: 20,  effect: '手动擦除速度 +20%/级' },
     { id: 'sponge', name: '海绵',     glyph: '绵', color: '#ffb020', base: 30,  effect: '单块收益 +15%/级' },
@@ -45,7 +53,10 @@ WASH.CFG = {
     { id: 'pot',    name: '泡沫喷壶', glyph: '泡', color: '#39a8d8', base: 400, effect: '自动软化 +0.4 块/秒' },
     { id: 'wax',    name: '车蜡',     glyph: '蜡', color: '#e8a020', base: 800, effect: '完美奖励 +20%/级' },
     { id: 'auto',   name: '学徒',     glyph: '徒', color: '#6fae3d', base: 500, effect: '自动擦除 +0.5 块/秒' },
-    { id: 'renov',  name: '装修',     glyph: '装', color: '#d9564a', base: 2500, effect: '全局小费 +12%/级' }
+    { id: 'renov',  name: '装修',     glyph: '装', color: '#d9564a', base: 2500, effect: '全局小费 +12%/级' },
+    { id: 'brush',  name: '自动滚刷', glyph: '刷', color: '#7a5cff', base: 25000, effect: '自动擦除 +2.5 块/秒' },
+    { id: 'conv',   name: '传送带',   glyph: '带', color: '#2c8c7a', base: 40000, max: 23, effect: '来车间隔 −0.08 秒/级' },
+    { id: 'member', name: '会员卡',   glyph: '卡', color: '#c9483f', base: 60000, effect: '全局小费 +15%/级' }
   ],
 
   // 手感参数
@@ -97,7 +108,7 @@ WASH.CFG = {
     },
     {
       name: '海风洗车行', tag: '码头分店',
-      heavyW: 2.5, effect: '面包车/SUV 更常来',
+      heavyW: 2.5, effect: '面包车/SUV/卡车更常来',
       signBg: '#2f6fa8', signFg: '#f2fbff',
       wallTop: '#d8eefb', wallBot: '#b9ddf1', stripe: '#c8e5f6',
       wainscot: '#3d7fb8', wainscotTop: '#5c9bd1',

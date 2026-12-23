@@ -38,7 +38,7 @@
     time: 0,
     money: 0,
     cum: 0,
-    L: { gun: 0, sponge: 0, towel: 0, sign: 0, pot: 0, wax: 0, auto: 0, renov: 0 },
+    L: { gun: 0, sponge: 0, towel: 0, sign: 0, pot: 0, wax: 0, auto: 0, renov: 0, brush: 0, conv: 0, member: 0 },
     carsWashed: 0,
     chapter: 0,        // 当前章节下标（0 = 第 1 章）
     chapterBase: 0,    // 本章开始时的累计营业额
@@ -139,11 +139,12 @@
     if (p >= 1) G.camAnim = null;
   }
   // 四段机位（配合 pre-render 的 front/side/top/back 固定取景框贴图：画面中心即车体中心，镜头只做轻微偏移与推近）
+  // 视觉中心下移：镜头往车上方看（cam.y 更小），让车落在屏幕中部偏下，避开顶部部位条/整条 HUD，底部也不再大片留空
   var STAGE_CAM = [
-    { fx: -30, fy: -80, zoom: 1.54 },   // ① 前盖板：略偏车头
-    { fx: 0,   fy: -80, zoom: 1.48 },   // ② 侧面：正中
-    { fx: 0,   fy: -88, zoom: 1.36 },   // ③ 上面：略缩小，避开顶部进度条
-    { fx: -10, fy: -80, zoom: 1.46 }    // ④ 后面：略偏车尾
+    { fx: -30, fy: -146, zoom: 1.54 },   // ① 前盖板：略偏车头
+    { fx: 0,   fy: -146, zoom: 1.48 },   // ② 侧面：正中
+    { fx: 0,   fy: -154, zoom: 1.36 },   // ③ 上面：略缩小，避开顶部进度条
+    { fx: -10, fy: -146, zoom: 1.46 }    // ④ 后面：略偏车尾
   ];
   function stageCam(i) {
     var car = G.car, sc = STAGE_CAM[Math.max(0, Math.min(STAGE_CAM.length - 1, i))];
@@ -153,7 +154,7 @@
   /* ==================== 章节 / 升级辅助 ==================== */
   function chapters() { return CFG.chapters; }
   function curChapter() { return CFG.chapters[Math.min(G.chapter, CFG.chapters.length - 1)]; }
-  function chapterTarget() { return G.chapterBase + curChapter().target; }
+  function chapterTarget() { var c = curChapter(); return c.abs ? c.abs : G.chapterBase + c.target; }
   function vehicleById(id) {
     for (var i = 0; i < CFG.vehicles.length; i++) if (CFG.vehicles[i].id === id) return CFG.vehicles[i];
     return CFG.vehicles[0];
@@ -162,10 +163,11 @@
     for (var i = 0; i < CFG.upgrades.length; i++) if (CFG.upgrades[i].id === id) return CFG.upgrades[i];
     return null;
   }
-  // 面板页签：第 1 页 = 第 1 章升级；第 2 章起多出第 2 页
+  // 面板页签：第 1 页 = 第 1 章升级；第 2 章起多出第 2 页；第 3 章起多出第 3 页
   function panelTabs() {
     var tabs = [{ label: '基础设备', ids: ['gun', 'sponge', 'towel', 'sign'] }];
     if (G.chapter >= 1) tabs.push({ label: '第2章 · 进阶', ids: ['pot', 'wax', 'auto', 'renov'] });
+    if (G.chapter >= 2) tabs.push({ label: '第3章 · 车队', ids: ['brush', 'conv', 'member'] });
     return tabs;
   }
   function curTab() { var t = panelTabs(); return t[Math.min(G.page, t.length - 1)]; }
@@ -175,13 +177,17 @@
   function storeTip() { return store().tip || 0; }
   function storeWax() { return store().wax || 0; }
   function storeHeavyW() { return store().heavyW || 1; }
-  function gMult() { return (1 + 0.08 * G.L.sign) * (1 + 0.12 * G.L.renov) * (1 + storeTip()); }
+  function gMult() { return (1 + 0.08 * G.L.sign) * (1 + 0.12 * G.L.renov) * (1 + 0.15 * G.L.member) * (1 + storeTip()); }
   function singleMult() { return 1 + 0.15 * G.L.sponge; }
   function settleMult() { return 1 + 0.15 * G.L.towel; }
   function manualSpeed() { return 1.0 * (1 + 0.20 * G.L.gun); }
   function waxMult() { return (1 + 0.20 * G.L.wax) * (1 + storeWax()); }
-  function autoRate() { return 0.5 * G.L.auto + 0.4 * G.L.pot; }   // 自动擦除（块/秒）
-  function upgradeCost(u) { return Math.round(u.base * Math.pow(2, G.L[u.id])); }
+  function autoRate() { return 0.5 * G.L.auto + 0.4 * G.L.pot + 2.5 * G.L.brush; }   // 自动擦除（块/秒），滚刷 +2.5/级
+  // 传送带：每级减少来车间隔 0.08 秒，最多 23 级，最低 0.20 秒
+  function carGap() { return Math.max(0.20, CFG.CAR_GAP - 0.08 * Math.min(23, G.L.conv)); }
+  function upgradeLevel(u) { return u.max ? Math.min(u.max, G.L[u.id]) : G.L[u.id]; }
+  function upgradeCost(u) { return Math.round(u.base * Math.pow(2, upgradeLevel(u))); }
+  function upgradeMaxed(u) { return !!u.max && G.L[u.id] >= u.max; }
   function fmtInt(n) { return Math.max(0, Math.floor(n)).toLocaleString('en-US'); }
   function fmtAmt(n) {
     if (n < 10) return (Math.round(n * 10) / 10).toFixed(1).replace(/\.0$/, '');
@@ -265,11 +271,12 @@
     car.clean = totInit > 0 ? Math.max(0, Math.min(1, 1 - totLeft / totInit)) : 1;
   }
 
-  // 加权随机：海风洗车行让面包车 / SUV（heavy）权重 ×2.5（storeHeavyW），其余车权重 1
+  // 加权随机：海风洗车行让面包车 / SUV / 大卡车（heavy）权重 ×2.5（storeHeavyW），其余车权重 1
   function pickWeighted(list) {
     var ws = [], wsum = 0;
     for (var w = 0; w < list.length; w++) {
-      var hv = list[w].id === 'van' || list[w].id === 'suv';
+      var id = list[w].id;
+      var hv = id === 'van' || id === 'suv' || id === 'truck';
       var wt = hv ? storeHeavyW() : 1;
       ws.push(wt); wsum += wt;
     }
@@ -362,7 +369,8 @@
     if (!target) return;
     // 每块约 1/rate 秒擦净：强度随等级等比放大
     var a = Math.min(1, dt * CFG.ERASE_RATE * 0.5 * (rate / 0.5) * 0.55);
-    WASH.eraseMud(st.mud, target.x, target.y, target.r * 1.15, a);
+    // 擦除半径必须盖住整块泥团（团块 + 墨边 + 外圈飞溅泥点，最远约 1.25r+4），否则边角像素永远擦不掉
+    WASH.eraseMud(st.mud, target.x, target.y, target.r * 1.7 + 18, a);
     // 自动喷淋水泡（节流生成）
     G.autoT += dt;
     if (G.autoT >= 0.09) {
@@ -574,7 +582,7 @@
         if (q >= 1) { G.car = null; G.state = 'gap'; G.stateT = 0; }
       } else if (G.state === 'gap') {
         G.stateT += dt;
-        if (G.stateT >= CFG.CAR_GAP) spawnCar();
+        if (G.stateT >= carGap()) spawnCar();
       }
     }
 
@@ -1194,11 +1202,12 @@
     ctx.textAlign = 'left'; ctx.fillStyle = T.ink2; ctx.font = '20px ' + FONT;
     ctx.fillText(u.effect, x + 22, y + 100);
 
+    var maxed = upgradeMaxed(u);
     var bw = w - 40, bh = 46, bx0 = x + 20, by0 = y + 114;
-    T.box(ctx, bx0, by0, bw, bh, 14, can ? T.green : '#ead2ad', { lw: 5 });
+    T.box(ctx, bx0, by0, bw, bh, 14, maxed ? '#f2c14b' : (can ? T.green : '#ead2ad'), { lw: 5 });
     ctx.font = 'bold 24px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = can ? '#fff8ea' : T.ink2;
-    ctx.fillText('升级  ¥' + cost.toLocaleString('en-US'), bx0 + bw / 2, by0 + bh / 2 + 1);
+    ctx.fillStyle = maxed ? T.ink : (can ? '#fff8ea' : T.ink2);
+    ctx.fillText(maxed ? '已满级' : '升级  ¥' + cost.toLocaleString('en-US'), bx0 + bw / 2, by0 + bh / 2 + 1);
     ctx.textBaseline = 'alphabetic';
   }
 
@@ -1234,7 +1243,7 @@
       if (!u) continue;
       var r = cardRect(i);
       var cost = upgradeCost(u);
-      var can = G.money >= cost;
+      var can = G.money >= cost && !upgradeMaxed(u);
       var sh = G.cards[u.id] || 0;
       var ox = sh > 0 ? Math.sin(sh * 90) * 6 : 0;
       drawCard(u, r.x + ox, r.y, r.w, r.h, cost, can);
@@ -1447,6 +1456,11 @@
   }
 
   function tryBuy(u) {
+    if (upgradeMaxed(u)) {
+      G.cards[u.id] = 0.28; SFX.deny();
+      G.pops.push({ x: 375, y: 905, vy: -55, life: 0.85, max: 0.85, text: u.name + ' 已满级', size: 27, color: '#ffd25a' });
+      return;
+    }
     var c = upgradeCost(u);
     if (G.money >= c) {
       G.money -= c; G.L[u.id]++;
@@ -1483,6 +1497,7 @@
     startNextChapter: startNextChapter, checkChapter: checkChapter, nextChapterRect: nextChapterRect,
     panelTabs: panelTabs, curTab: curTab, tabRect: tabRect, cardRect: cardRect,
     autoRate: autoRate, waxMult: waxMult, gMult: gMult, upgradeCost: upgradeCost, curChapter: curChapter,
+    carGap: carGap, upgradeMaxed: upgradeMaxed, applyNextChapter: applyNextChapter,
     storeTip: storeTip, storeWax: storeWax, storeHeavyW: storeHeavyW, spawnCar: spawnCar, pickWeighted: pickWeighted,
     saveGame: saveGame, loadGame: loadGame, resetGame: resetGame, resetBtnRect: resetBtnRect, SAVE_KEY: SAVE_KEY, restored: function () { return _restored; }
   };
