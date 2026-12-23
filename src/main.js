@@ -38,10 +38,15 @@
     time: 0,
     money: 0,
     cum: 0,
-    L: { gun: 0, sponge: 0, towel: 0, sign: 0 },
+    L: { gun: 0, sponge: 0, towel: 0, sign: 0, pot: 0, wax: 0, auto: 0, renov: 0 },
     carsWashed: 0,
+    chapter: 0,        // 当前章节下标（0 = 第 1 章）
+    chapterBase: 0,    // 本章开始时的累计营业额
     chapterDone: false,
     bannerT: 0,
+    openBannerT: 0,    // 新章节开场横幅
+    page: 0,           // 升级面板页码
+    autoT: 0,          // 自动擦除的水泡粒子节流
     state: 'gap',      // enter | wash | settled | leave | gap
     stateT: 0,
     car: null,
@@ -50,7 +55,7 @@
     pointer: { down: false, x: 375, y: 700 },   // 屏幕（虚拟 750×1334）坐标
     cards: {},         // 卡片抖动计时
     shop: 0,           // 当前洗车房（多家分店）
-    shutter: { active: false, phase: 'close', t: 0, to: 0 },
+    shutter: { active: false, phase: 'close', t: 0, to: 0, kind: 'store' },
     // 分部位 / 相机
     cam: { x: 375, y: 520, z: 1 },
     camAnim: null,
@@ -102,11 +107,33 @@
     return { x: car.x + sc.fx, y: car.y + sc.fy - 18, z: sc.zoom };
   }
 
+  /* ==================== 章节 / 升级辅助 ==================== */
+  function chapters() { return CFG.chapters; }
+  function curChapter() { return CFG.chapters[Math.min(G.chapter, CFG.chapters.length - 1)]; }
+  function chapterTarget() { return G.chapterBase + curChapter().target; }
+  function vehicleById(id) {
+    for (var i = 0; i < CFG.vehicles.length; i++) if (CFG.vehicles[i].id === id) return CFG.vehicles[i];
+    return CFG.vehicles[0];
+  }
+  function upgradeById(id) {
+    for (var i = 0; i < CFG.upgrades.length; i++) if (CFG.upgrades[i].id === id) return CFG.upgrades[i];
+    return null;
+  }
+  // 面板页签：第 1 页 = 第 1 章升级；第 2 章起多出第 2 页
+  function panelTabs() {
+    var tabs = [{ label: '基础设备', ids: ['gun', 'sponge', 'towel', 'sign'] }];
+    if (G.chapter >= 1) tabs.push({ label: '第2章 · 进阶', ids: ['pot', 'wax', 'auto', 'renov'] });
+    return tabs;
+  }
+  function curTab() { var t = panelTabs(); return t[Math.min(G.page, t.length - 1)]; }
+
   /* ==================== 公式（与设计文档一致） ==================== */
-  function gMult() { return 1 + 0.08 * G.L.sign; }
+  function gMult() { return (1 + 0.08 * G.L.sign) * (1 + 0.12 * G.L.renov); }
   function singleMult() { return 1 + 0.15 * G.L.sponge; }
   function settleMult() { return 1 + 0.15 * G.L.towel; }
   function manualSpeed() { return 1.0 * (1 + 0.20 * G.L.gun); }
+  function waxMult() { return 1 + 0.20 * G.L.wax; }
+  function autoRate() { return 0.5 * G.L.auto + 0.4 * G.L.pot; }   // 自动擦除（块/秒）
   function upgradeCost(u) { return Math.round(u.base * Math.pow(2, G.L[u.id])); }
   function fmtInt(n) { return Math.max(0, Math.floor(n)).toLocaleString('en-US'); }
   function fmtAmt(n) {
@@ -193,9 +220,13 @@
 
   /* ==================== 车辆与清洗 ==================== */
   function spawnCar() {
-    var list = CFG.vehicles;
+    var ids = curChapter().vehicles, list = [];
+    for (var n = 0; n < ids.length; n++) list.push(vehicleById(ids[n]));
     var veh = null;
-    if (window.WASH_FORCE_VEH) { for (var f = 0; f < list.length; f++) if (list[f].id === window.WASH_FORCE_VEH) veh = list[f]; }
+    if (window.WASH_FORCE_VEH) {
+      for (var f = 0; f < list.length; f++) if (list[f].id === window.WASH_FORCE_VEH) veh = list[f];
+      if (!veh) veh = vehicleById(window.WASH_FORCE_VEH);   // 截图/自检用：允许强指定非本章车型
+    }
     if (!veh) veh = list[Math.floor(Math.random() * list.length)];
     var defs = WASH.STAGES[veh.id];
     var stages = [];
@@ -249,6 +280,43 @@
     }
   }
 
+  // 自动清洗（学徒 / 泡沫喷壶）：当前部位逐块自动软化擦除，rate 单位 = 块/秒
+  function autoClean(dt) {
+    var car = G.car;
+    if (!car || car.settled || G.state !== 'wash' || G.stagePhase !== 'work') return;
+    var rate = autoRate();
+    if (rate <= 0) return;
+    var st = car.stages[G.stage];
+    if (!st || st.wiped) return;
+    // 找到当前最"脏"（剩余未擦泥块）的一块，对它持续喷射
+    var target = null, best = 0;
+    for (var i = 0; i < st.blocks.length; i++) {
+      var b = st.blocks[i];
+      if (b.paid) continue;
+      var left = st.countLeft ? st.countLeft[i] : 0;
+      if (left > best) { best = left; target = b; }
+    }
+    if (!target) {
+      for (var j = 0; j < st.blocks.length; j++) if (!st.blocks[j].paid) { target = st.blocks[j]; break; }
+    }
+    if (!target) return;
+    // 每块约 1/rate 秒擦净：强度随等级等比放大
+    var a = Math.min(1, dt * CFG.ERASE_RATE * 0.5 * (rate / 0.5) * 0.55);
+    WASH.eraseMud(st.mud, target.x, target.y, target.r * 1.15, a);
+    // 自动喷淋水泡（节流生成）
+    G.autoT += dt;
+    if (G.autoT >= 0.09) {
+      G.autoT = 0;
+      var sp = toScreen(car.x + target.x, car.y + target.y);
+      G.parts.push({
+        x: sp.x + (Math.random() - 0.5) * 40, y: sp.y + (Math.random() - 0.5) * 30,
+        vx: (Math.random() - 0.5) * 60, vy: -50 - Math.random() * 70,
+        life: 0.45, max: 0.45, r: 4 + Math.random() * 5, screen: true,
+        c: Math.random() < 0.5 ? '#ffffff' : '#9adcff'
+      });
+    }
+  }
+
   function onBlockCleared(car, st, b) {
     var amount = car.veh.B * 0.5 / car.veh.m * singleMult() * gMult();
     G.money += amount; G.cum += amount;
@@ -298,7 +366,7 @@
     if (!car || car.settled) return;
     var g = gMult(), B = car.veh.B;
     var remain = B * 0.5 * settleMult() * g;
-    var bonus = perfect ? B * 0.30 * g : 0;
+    var bonus = perfect ? B * 0.30 * waxMult() * g : 0;
     var gain = remain + bonus;
     G.money += gain; G.cum += gain;
     car.settled = true; car.perfect = perfect;
@@ -318,11 +386,39 @@
   }
 
   function checkChapter() {
-    if (!G.chapterDone && G.cum >= CFG.chapter.target) {
+    if (!G.chapterDone && G.cum >= chapterTarget()) {
       G.chapterDone = true;
-      G.bannerT = 3.6;
+      G.bannerT = 0;
       SFX.chapter();
     }
+  }
+
+  function nextChapterRect() { return { x: 375 - 150, y: 600, w: 300, h: 70 }; }
+
+  // 前往下一章：卷帘门落下 → 幕间显示新章标题 → 卷帘门升起 → 新章开场横幅
+  function startNextChapter() {
+    if (G.shutter.active) return;
+    if (!G.chapterDone || G.chapter >= CFG.chapters.length - 1) return;
+    if (G.pointer.down) { G.pointer.down = false; SFX.spray(false); }
+    G.shutter.active = true;
+    G.shutter.phase = 'close';
+    G.shutter.t = 0;
+    G.shutter.kind = 'chapter';
+    G.shutter.to = G.chapter + 1;
+    SFX.shutter();
+  }
+
+  function applyNextChapter() {
+    G.chapter = Math.min(CFG.chapters.length - 1, G.chapter + 1);
+    G.chapterBase = G.cum;
+    G.chapterDone = false;
+    G.bannerT = 0;
+    G.openBannerT = 3.2;
+    G.page = 0;
+    G.car = null;
+    G.cam = fullView(); G.camAnim = null;
+    G.parts.length = 0; G.pops.length = 0;
+    G.state = 'gap'; G.stateT = 0;
   }
 
   /* ==================== 多家洗车房：卷帘门切换 ==================== */
@@ -331,6 +427,7 @@
     G.shutter.active = true;
     G.shutter.phase = 'close';
     G.shutter.t = 0;
+    G.shutter.kind = 'store';
     G.shutter.to = (G.shop + 1) % CFG.stores.length;
     if (G.pointer.down) { G.pointer.down = false; SFX.spray(false); }
     SFX.shutter();
@@ -342,6 +439,7 @@
   function update(dt) {
     G.time += dt;
     if (G.bannerT > 0) G.bannerT -= dt;
+    if (G.openBannerT > 0) G.openBannerT -= dt;
 
     if (G.shutter.active) {
       // 卷帘门切换中：暂停来车 / 擦洗 / 相机
@@ -349,7 +447,8 @@
       sh.t += dt;
       if (sh.phase === 'close' && sh.t >= CFG.SHUT_CLOSE) {
         sh.phase = 'hold'; sh.t = 0;
-        G.shop = sh.to;
+        if (sh.kind === 'chapter') applyNextChapter();
+        else G.shop = sh.to;
       } else if (sh.phase === 'hold' && sh.t >= CFG.SHUT_HOLD) {
         sh.phase = 'open'; sh.t = 0;
       } else if (sh.phase === 'open' && sh.t >= CFG.SHUT_OPEN) {
@@ -374,6 +473,7 @@
           if (!G.camAnim) { G.stagePhase = 'work'; G.statAcc = 0; }
         } else if (G.stagePhase === 'work') {
           if (G.pointer.down) cleanStep(dt);
+          if (autoRate() > 0) autoClean(dt);
           G.statAcc += dt;
           if (G.statAcc >= CFG.STAT_EVERY) { G.statAcc = 0; updateStats(car); }
           var st = car.stages[G.stage];
@@ -437,11 +537,17 @@
   /* ==================== 布局辅助 ==================== */
   function pointIn(p, r) { return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h; }
 
-  var CARD_GAP = 16;
+  var CARD_GAP = 14;
   function cardRect(i) {
-    var px = 24, py = 956, cw = (W - px * 2 - CARD_GAP) / 2, chh = 178;
+    var px = 24, py = 940, cw = (W - px * 2 - CARD_GAP) / 2, chh = 172;
     var col = i % 2, row = Math.floor(i / 2);
     return { x: px + col * (cw + CARD_GAP), y: py + row * (chh + CARD_GAP), w: cw, h: chh };
+  }
+  function tabRect(i, n) {
+    var tw = 148, th = 42, gap = 8;
+    var total = n * tw + (n - 1) * gap;
+    var x0 = W - 24 - total;
+    return { x: x0 + i * (tw + gap), y: 896, w: tw, h: th };
   }
   function settleButtonRect() { return { x: 375 - 150, y: 748, w: 300, h: 78 }; }
   function switchBtnRect() { return { x: 336, y: 196, w: 178, h: 60 }; }
@@ -900,7 +1006,7 @@
       ctx.restore();
     }
 
-    var target = CFG.stores[sh.to];
+    // 幕间卡片：换店显示目标店名；进入下一章显示新章节标题
     var alpha = 0;
     if (sh.phase === 'close') alpha = Math.max(0, Math.min(1, (p - 0.82) / 0.18));
     else if (sh.phase === 'hold') alpha = 1;
@@ -910,15 +1016,28 @@
       ctx.globalAlpha = alpha;
       var bx = 375 - 220, by = 468;
       T.box(ctx, bx + 6, by + 7, 440, 160, 24, 'rgba(53,35,26,0.28)', { lw: 0 });
-      T.box(ctx, bx, by, 440, 160, 24, target.signBg, { lw: 7 });
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = target.signFg; ctx.font = 'bold 44px ' + FONT;
-      ctx.fillText('即将前往', 375, by + 40);
-      ctx.font = 'bold 56px ' + FONT;
-      ctx.fillText(target.name, 375, by + 96);
-      ctx.font = 'bold 22px ' + FONT;
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.fillText('第 ' + (sh.to + 1) + ' / ' + CFG.stores.length + ' 家 · ' + target.tag, 375, by + 140);
+      if (sh.kind === 'chapter') {
+        var nc = CFG.chapters[sh.to];
+        T.box(ctx, bx, by, 440, 160, 24, '#3a2a20', { lw: 7 });
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffd25a'; ctx.font = 'bold 30px ' + FONT;
+        ctx.fillText('进入 第 ' + nc.no + ' 章', 375, by + 40);
+        ctx.fillStyle = '#fff3d6'; ctx.font = 'bold 58px ' + FONT;
+        ctx.fillText(nc.title, 375, by + 96);
+        ctx.fillStyle = 'rgba(255,243,214,0.82)'; ctx.font = 'bold 21px ' + FONT;
+        ctx.fillText(nc.tagline, 375, by + 142);
+      } else {
+        var target = CFG.stores[sh.to];
+        T.box(ctx, bx, by, 440, 160, 24, target.signBg, { lw: 7 });
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = target.signFg; ctx.font = 'bold 44px ' + FONT;
+        ctx.fillText('即将前往', 375, by + 40);
+        ctx.font = 'bold 56px ' + FONT;
+        ctx.fillText(target.name, 375, by + 96);
+        ctx.font = 'bold 22px ' + FONT;
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillText('第 ' + (sh.to + 1) + ' / ' + CFG.stores.length + ' 家 · ' + target.tag, 375, by + 140);
+      }
       ctx.restore();
       ctx.textBaseline = 'alphabetic';
     }
@@ -958,11 +1077,12 @@
     ctx.fillStyle = T.ink; ctx.font = 'bold 34px ' + FONT;
     ctx.fillText('¥ ' + fmtInt(G.cum), W - 30, 94);
 
-    var pct = Math.max(0, Math.min(1, G.cum / CFG.chapter.target));
+    var ch = curChapter(), target = chapterTarget();
+    var pct = Math.max(0, Math.min(1, G.cum / target));
     ctx.textAlign = 'left'; ctx.fillStyle = T.ink; ctx.font = 'bold 22px ' + FONT;
-    ctx.fillText('第 ' + CFG.chapter.no + ' 章 · ' + CFG.chapter.title + (G.chapterDone ? '（已完成）' : ''), 30, 133);
+    ctx.fillText('第 ' + ch.no + ' 章 · ' + ch.title + (G.chapterDone ? '（已完成）' : ''), 30, 133);
     ctx.textAlign = 'right'; ctx.fillStyle = T.ink2; ctx.font = 'bold 20px ' + FONT;
-    ctx.fillText('¥' + fmtInt(G.cum) + ' / ¥' + fmtInt(CFG.chapter.target), W - 30, 133);
+    ctx.fillText('¥' + fmtInt(G.cum) + ' / ¥' + fmtInt(target), W - 30, 133);
     T.box(ctx, 30, 142, W - 60, 18, 9, '#ecd3aa', { lw: 4 });
     if (pct > 0.01) {
       ctx.save();
@@ -1009,13 +1129,31 @@
     T.line(ctx, -8, CFG.PANEL_Y, W + 8, CFG.PANEL_Y, 6, T.ink, 2);
 
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = T.ink; ctx.font = 'bold 30px ' + FONT;
-    ctx.fillText('设备升级', 32, 934);
-    ctx.textAlign = 'right'; ctx.fillStyle = T.ink2; ctx.font = '20px ' + FONT;
-    ctx.fillText('价格每级 ×2 · 点卡片购买', W - 32, 932);
+    ctx.fillStyle = T.ink; ctx.font = 'bold 28px ' + FONT;
+    ctx.fillText('设备升级', 28, 928);
 
-    for (var i = 0; i < CFG.upgrades.length; i++) {
-      var u = CFG.upgrades[i];
+    // 页签（第 2 章起出现第 2 页）
+    var tabs = panelTabs(), cur = G.page;
+    if (tabs.length > 1) {
+      for (var ti = 0; ti < tabs.length; ti++) {
+        var tr = tabRect(ti, tabs.length);
+        var on = ti === cur;
+        T.box(ctx, tr.x, tr.y, tr.w, tr.h, 14, on ? T.orange : '#ecd3aa', { lw: 4.5 });
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = on ? '#fff8ea' : T.ink2;
+        ctx.font = 'bold 20px ' + FONT;
+        ctx.fillText(tabs[ti].label, tr.x + tr.w / 2, tr.y + tr.h / 2 + 1);
+      }
+      ctx.textBaseline = 'alphabetic';
+    } else {
+      ctx.textAlign = 'right'; ctx.fillStyle = T.ink2; ctx.font = '20px ' + FONT;
+      ctx.fillText('价格每级 ×2 · 点卡片购买', W - 28, 926);
+    }
+
+    var tab = tabs[Math.min(cur, tabs.length - 1)];
+    for (var i = 0; i < tab.ids.length; i++) {
+      var u = upgradeById(tab.ids[i]);
+      if (!u) continue;
       var r = cardRect(i);
       var cost = upgradeCost(u);
       var can = G.money >= cost;
@@ -1069,23 +1207,62 @@
       ctx.textBaseline = 'alphabetic';
     }
 
-    // 章节完成横幅
-    if (G.bannerT > 0) {
-      var total = 3.6, t = total - G.bannerT;
+    // 章节完成横幅（常驻，带「前往下一章」按钮；最后一章则显示全部通关）
+    if (G.chapterDone && G.bannerT <= 0) {
+      var ch = curChapter();
+      var hasNext = G.chapter < CFG.chapters.length - 1;
+      var t = G.time;
       ctx.save();
-      ctx.globalAlpha = Math.min(1, t / 0.25) * Math.min(1, G.bannerT / 0.4);
-      ctx.translate(375, 544); ctx.rotate(0.012);
-      T.box(ctx, -265, -82, 540, 180, 26, 'rgba(53,35,26,0.28)', { lw: 0 });
-      T.box(ctx, -270, -88, 540, 180, 26, T.card, { lw: 6 });
-      T.star(ctx, -232, -58, 16, T.yellow);
-      T.star(ctx, 232, -58, 16, T.yellow);
+      ctx.globalAlpha = 1;
+      ctx.translate(375, 450);
+      T.box(ctx, -265, -86, 540, 330, 26, 'rgba(53,35,26,0.28)', { lw: 0 });
+      T.box(ctx, -270, -92, 540, 330, 26, T.card, { lw: 6 });
+      T.star(ctx, -232, -62, 16, T.yellow);
+      T.star(ctx, 232, -62, 16, T.yellow);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = T.red; ctx.font = 'bold 38px ' + FONT;
-      ctx.fillText('第 1 章 · 开张大吉 完成！', 0, -42);
+      ctx.fillText('第 ' + ch.no + ' 章 · ' + ch.title + ' 完成！', 0, -46);
       ctx.fillStyle = T.ink; ctx.font = 'bold 25px ' + FONT;
-      ctx.fillText('累计营业额突破 ¥' + fmtInt(CFG.chapter.target), 0, 10);
-      ctx.fillStyle = T.ink2; ctx.font = '20px ' + FONT;
-      ctx.fillText('下一章将在 M2 开放，先继续刷钱升级吧', 0, 50);
+      ctx.fillText('累计营业额突破 ¥' + fmtInt(chapterTarget()), 0, 4);
+      if (hasNext) {
+        var nc = CFG.chapters[G.chapter + 1];
+        ctx.fillStyle = T.ink2; ctx.font = 'bold 21px ' + FONT;
+        ctx.fillText('下一章：第 ' + nc.no + ' 章 · ' + nc.title + '（解锁新车型 + 新设备）', 0, 48);
+        // 前往下一章按钮
+        var bcr = nextChapterRect();
+        var bx = bcr.x - 375, by = bcr.y - 450, bcy = by + bcr.h / 2;   // 换算到横幅局部坐标
+        var pulse = 1 + 0.03 * Math.sin(t * 6);
+        ctx.save();
+        ctx.translate(0, bcy); ctx.scale(pulse, pulse); ctx.translate(0, -bcy);
+        T.box(ctx, bx + 5, by + 6, bcr.w, bcr.h, 36, 'rgba(53,35,26,0.25)', { lw: 0 });
+        T.box(ctx, bx, by, bcr.w, bcr.h, 36, T.yellow, { lw: 6 });
+        ctx.fillStyle = T.ink; ctx.font = 'bold 30px ' + FONT;
+        ctx.fillText('前往第 ' + nc.no + ' 章  →', 0, bcy + 1);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = T.ink2; ctx.font = 'bold 22px ' + FONT;
+        ctx.fillText('全部章节已通关！自由经营中，继续刷钱吧', 0, 56);
+      }
+      ctx.restore();
+      ctx.textBaseline = 'alphabetic';
+    }
+
+    // 新章节开场横幅
+    if (G.openBannerT > 0) {
+      var ch2 = curChapter();
+      var t2 = 3.2 - G.openBannerT;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, t2 / 0.25) * Math.min(1, G.openBannerT / 0.4);
+      ctx.translate(375, 480); ctx.rotate(-0.012);
+      T.box(ctx, -240, -82, 490, 176, 26, 'rgba(53,35,26,0.28)', { lw: 0 });
+      T.box(ctx, -245, -88, 490, 176, 26, '#3a2a20', { lw: 6 });
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffd25a'; ctx.font = 'bold 30px ' + FONT;
+      ctx.fillText('第 ' + ch2.no + ' 章', 0, -46);
+      ctx.fillStyle = '#fff3d6'; ctx.font = 'bold 52px ' + FONT;
+      ctx.fillText(ch2.title, 0, 6);
+      ctx.fillStyle = 'rgba(255,243,214,0.85)'; ctx.font = 'bold 21px ' + FONT;
+      ctx.fillText(ch2.tagline || '', 0, 56);
       ctx.restore();
       ctx.textBaseline = 'alphabetic';
     }
@@ -1142,13 +1319,26 @@
     G.pointer.x = Math.max(0, Math.min(W, p.x));
     G.pointer.y = Math.max(0, Math.min(H, p.y));
 
+    // 章节完成横幅：点「前往第 N 章」
+    if (G.chapterDone && G.bannerT <= 0 && G.chapter < CFG.chapters.length - 1) {
+      if (pointIn(p, nextChapterRect())) { startNextChapter(); return; }
+    }
+
     // 换店按钮
     if (pointIn(p, switchBtnRect())) { switchStore(); return; }
 
-    // 底部面板：升级卡片
+    // 底部面板：页签 + 升级卡片
     if (p.y >= CFG.PANEL_Y) {
-      for (var i = 0; i < CFG.upgrades.length; i++) {
-        if (pointIn(p, cardRect(i))) { tryBuy(CFG.upgrades[i]); return; }
+      var tabs = panelTabs();
+      if (tabs.length > 1) {
+        for (var ti = 0; ti < tabs.length; ti++) {
+          if (pointIn(p, tabRect(ti, tabs.length))) { G.page = ti; SFX.coin(); return; }
+        }
+      }
+      var tab = curTab();
+      for (var i = 0; i < tab.ids.length; i++) {
+        var tu = upgradeById(tab.ids[i]);
+        if (tu && pointIn(p, cardRect(i))) { tryBuy(tu); return; }
       }
       return;
     }
@@ -1200,7 +1390,10 @@
   WASH._dbg = {
     G: G, update: update, render: render, settle: settle, tryBuy: tryBuy,
     switchStore: switchStore, switchBtnRect: switchBtnRect, settleButtonRect: settleButtonRect,
-    toWorld: toWorld, toScreen: toScreen, updateStats: updateStats
+    toWorld: toWorld, toScreen: toScreen, updateStats: updateStats,
+    startNextChapter: startNextChapter, checkChapter: checkChapter, nextChapterRect: nextChapterRect,
+    panelTabs: panelTabs, curTab: curTab, tabRect: tabRect, cardRect: cardRect,
+    autoRate: autoRate, waxMult: waxMult, gMult: gMult, upgradeCost: upgradeCost, curChapter: curChapter
   };
 
   var last = 0;

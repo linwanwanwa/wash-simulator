@@ -10,21 +10,42 @@ WASH.CFG = {
 
   chapter: { no: 1, title: '开张大吉', target: 1000 },
 
-  // 第 1 章车型（B 基础小费，m 泥块数）
-  vehicles: [
-    { id: 'tricycle', name: '三轮车',       B: 12, m: 4 },
-    { id: 'scooter',  name: '电瓶车',       B: 24, m: 5 },
-    { id: 'sedanA',   name: '珊瑚红小轿车', B: 48, m: 6 },
-    { id: 'sedanB',   name: '薄荷绿小方盒', B: 48, m: 6 },
-    { id: 'sedanC',   name: '姜黄小跑车',   B: 48, m: 6 },
+  // 章节表（M2）：每章有累计营业额目标、本章出场车型池、本章解锁的升级
+  chapters: [
+    {
+      no: 1, title: '开张大吉', target: 1000, tagline: '巷口老店，靠街坊捧场开张',
+      vehicles: ['tricycle', 'scooter', 'sedanA', 'sedanB', 'sedanC'],
+      upgrades: ['gun', 'sponge', 'towel', 'sign']
+    },
+    {
+      no: 2, title: '街坊口碑', target: 50000, tagline: '名气传开了，面包车、SUV、跑车都来了',
+      vehicles: ['van', 'suv', 'sport'],
+      upgrades: ['pot', 'wax', 'auto', 'renov']
+    }
   ],
 
-  // 第 1 章升级：成本 = base × 2^等级
+  // 全部车型（B 基础小费，m 泥块数；chapter 为首次登场章节）
+  vehicles: [
+    { id: 'tricycle', name: '三轮车',       B: 12, m: 4, ch: 1 },
+    { id: 'scooter',  name: '电瓶车',       B: 24, m: 5, ch: 1 },
+    { id: 'sedanA',   name: '珊瑚红小轿车', B: 48, m: 6, ch: 1 },
+    { id: 'sedanB',   name: '薄荷绿小方盒', B: 48, m: 6, ch: 1 },
+    { id: 'sedanC',   name: '姜黄小跑车',   B: 48, m: 6, ch: 1 },
+    { id: 'van',      name: '奶油面包车',   B: 80, m: 7, ch: 2 },
+    { id: 'suv',      name: '森林越野SUV',  B: 160, m: 8, ch: 2 },
+    { id: 'sport',    name: '烈焰跑车',     B: 320, m: 8, ch: 2 }
+  ],
+
+  // 全部升级：成本 = base × 2^等级（M2 新增 4 项第 2 章解锁）
   upgrades: [
     { id: 'gun',    name: '高压水枪', glyph: '水', color: '#2f9bff', base: 20,  effect: '手动擦除速度 +20%/级' },
     { id: 'sponge', name: '海绵',     glyph: '绵', color: '#ffb020', base: 30,  effect: '单块收益 +15%/级' },
     { id: 'towel',  name: '吸水毛巾', glyph: '巾', color: '#2fbf71', base: 60,  effect: '结算收益 +15%/级' },
     { id: 'sign',   name: '招牌',     glyph: '牌', color: '#b06bff', base: 100, effect: '全局小费 +8%/级' },
+    { id: 'pot',    name: '泡沫喷壶', glyph: '泡', color: '#39a8d8', base: 400, effect: '自动软化 +0.4 块/秒' },
+    { id: 'wax',    name: '车蜡',     glyph: '蜡', color: '#e8a020', base: 800, effect: '完美奖励 +20%/级' },
+    { id: 'auto',   name: '学徒',     glyph: '徒', color: '#6fae3d', base: 500, effect: '自动擦除 +0.5 块/秒' },
+    { id: 'renov',  name: '装修',     glyph: '装', color: '#d9564a', base: 2500, effect: '全局小费 +12%/级' }
   ],
 
   // 手感参数

@@ -53,7 +53,10 @@ window.WASH = window.WASH || {};
     sedanB:   { img: _resBase + 'assets/cars3d/sedanB_q34.png',   iw: 1314, ih: 694, px: 2.5, ax: 656.6, ay: 588.4 },
     sedanC:   { img: _resBase + 'assets/cars3d/sedanC_q34.png',   iw: 1324, ih: 544, px: 2.5, ax: 661.9, ay: 440.1 },
     scooter:  { img: _resBase + 'assets/cars3d/scooter_q34.png',  iw: 966,  ih: 671, px: 2.5, ax: 482.9, ay: 585.7 },
-    tricycle: { img: _resBase + 'assets/cars3d/tricycle_q34.png', iw: 1167, ih: 686, px: 2.5, ax: 583.2, ay: 588.6 }
+    tricycle: { img: _resBase + 'assets/cars3d/tricycle_q34.png', iw: 1167, ih: 686, px: 2.5, ax: 583.2, ay: 588.6 },
+    van:      { img: _resBase + 'assets/cars3d/van_q34.png',      iw: 1408, ih: 756, px: 2.5, ax: 703.8, ay: 646.4 },
+    suv:      { img: _resBase + 'assets/cars3d/suv_q34.png',      iw: 1419, ih: 759, px: 2.5, ax: 709.5, ay: 649.3 },
+    sport:    { img: _resBase + 'assets/cars3d/sport_q34.png',    iw: 1357, ih: 562, px: 2.5, ax: 678.4, ay: 454.9 }
   };
   W.CAR3D = CAR3D;
   W.SPRITE_S = 1.06;
@@ -274,6 +277,9 @@ window.WASH = window.WASH || {};
   CARS.sedanC = { w: 560, h: 290, sprite: CAR3D.sedanC, draw: CARS.sedan.draw };
   CARS.scooter.sprite = CAR3D.scooter;  CARS.scooter.h = 290;  CARS.scooter.w = 400;
   CARS.tricycle.sprite = CAR3D.tricycle; CARS.tricycle.h = 310; CARS.tricycle.w = 470;
+  CARS.van   = { w: 620, h: 350, sprite: CAR3D.van,   draw: CARS.sedan.draw };
+  CARS.suv   = { w: 620, h: 350, sprite: CAR3D.suv,   draw: CARS.sedan.draw };
+  CARS.sport = { w: 600, h: 280, sprite: CAR3D.sport, draw: CARS.sedan.draw };
 
   /* ================= 分部位（固定顺序：前 → 侧 → 上 → 后） =================
    * fx / fy：镜头聚焦点（车身局部坐标）；zoom：特写倍数；count：该部位泥块数；area：泥块生成区域
@@ -309,6 +315,25 @@ window.WASH = window.WASH || {};
       { id: 'side',  name: '侧面',     fx: 4,    fy: -70, zoom: 1.55, count: 2, area: { x0: -46,  x1: 46,  y0: -102, y1: -40, rMin: 22, rMax: 28 } },
       { id: 'top',   name: '车顶',     fx: 34,   fy: -128, zoom: 1.55, count: 1, area: { x0: 4,    x1: 64,  y0: -136, y1: -116, rMin: 17, rMax: 21 } },
       { id: 'back',  name: '车尾',     fx: 138,  fy: -70, zoom: 1.65, count: 1, area: { x0: 98,   x1: 176, y0: -100, y1: -44, rMin: 22, rMax: 28 } }
+    ],
+    /* ---- 第 2 章车型（第 1 章升级：难度更高，泥块更多更大） ---- */
+    van: [
+      { id: 'front', name: '前盖板',   fx: -124, fy: -80, zoom: 1.65, count: 2, area: { x0: -168, x1: -72, y0: -104, y1: -56, rMin: 24, rMax: 30 } },
+      { id: 'side',  name: '侧面',     fx: 0,    fy: -86, zoom: 1.55, count: 3, area: { x0: -50,  x1: 50,  y0: -128, y1: -44, rMin: 24, rMax: 30 } },
+      { id: 'top',   name: '车顶',     fx: 24,   fy: -176, zoom: 1.55, count: 2, area: { x0: -40,  x1: 88,  y0: -196, y1: -166, rMin: 18, rMax: 22 } },
+      { id: 'back',  name: '车尾',     fx: 138,  fy: -70, zoom: 1.65, count: 2, area: { x0: 92,   x1: 170, y0: -102, y1: -44, rMin: 24, rMax: 30 } }
+    ],
+    suv: [
+      { id: 'front', name: '前盖板',   fx: -128, fy: -76, zoom: 1.65, count: 2, area: { x0: -168, x1: -80, y0: -100, y1: -52, rMin: 24, rMax: 30 } },
+      { id: 'side',  name: '侧面',     fx: 0,    fy: -88, zoom: 1.55, count: 3, area: { x0: -52,  x1: 52,  y0: -134, y1: -50, rMin: 24, rMax: 30 } },
+      { id: 'top',   name: '车顶',     fx: 34,   fy: -184, zoom: 1.55, count: 2, area: { x0: -16,  x1: 92,  y0: -204, y1: -170, rMin: 18, rMax: 22 } },
+      { id: 'back',  name: '车尾',     fx: 140,  fy: -76, zoom: 1.65, count: 2, area: { x0: 96,   x1: 176, y0: -108, y1: -46, rMin: 24, rMax: 30 } }
+    ],
+    sport: [
+      { id: 'front', name: '前盖板',   fx: -126, fy: -70, zoom: 1.65, count: 2, area: { x0: -168, x1: -84, y0: -90,  y1: -46, rMin: 22, rMax: 28 } },
+      { id: 'side',  name: '侧面',     fx: 0,    fy: -68, zoom: 1.55, count: 2, area: { x0: -46,  x1: 46,  y0: -96,  y1: -38, rMin: 22, rMax: 28 } },
+      { id: 'top',   name: '车顶',     fx: 28,   fy: -128, zoom: 1.55, count: 1, area: { x0: -2,   x1: 62,  y0: -140, y1: -116, rMin: 17, rMax: 21 } },
+      { id: 'back',  name: '车尾',     fx: 142,  fy: -72, zoom: 1.65, count: 2, area: { x0: 100,  x1: 178, y0: -98,  y1: -44, rMin: 22, rMax: 28 } }
     ]
   };
 
