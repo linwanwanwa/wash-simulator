@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download package
         run: |
-          URL="https://aka.doubaocdn.com/s/mE9voVNgU1"
+          URL="https://aka.doubaocdn.com/s/d4zioX0KLe"
           ok=0
           for i in 1 2 3; do
             if curl -4 -L --fail --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors -o /tmp/pkg.zip "$URL"; then ok=1; break; fi
@@ -39,5 +39,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "feat: 本地存档（localStorage）+ HUD 重置存档按钮" || echo "nothing to commit"
+          git commit -m "feat: 第3章 车队上门（公交/卡车/搅拌车）+ 滚刷/传送带/会员卡 + 镜头构图下移 + 自动擦除覆盖整块" || echo "nothing to commit"
           git push
