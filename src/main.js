@@ -49,6 +49,8 @@
     autoT: 0,          // 自动擦除的水泡粒子节流
     resetArm: 0,       // 「重置」按钮二次确认截止时间
     saveErr: '',       // 存档异常信息（仅调试）
+    panelOpen: 1,      // 底部升级面板展开度（1 展开 / 0 收起，用于折叠动画）
+    panelTarget: 1,    // 展开目标
     state: 'gap',      // enter | wash | settled | leave | gap
     stateT: 0,
     car: null,
@@ -106,6 +108,7 @@
     G.chapter = 0; G.chapterBase = 0; G.chapterDone = false; G.bannerT = 0; G.openBannerT = 0; G.page = 0; G.shop = 0;
     G.car = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
     G.cam = fullView(); G.camAnim = null; G.parts.length = 0; G.pops.length = 0; G.resetArm = 0;
+    G.panelOpen = 1; G.panelTarget = 1;
     G.pointer.down = false; SFX.spray(false);
     G.cards = {};
   }
@@ -616,6 +619,12 @@
     }
     // 卡片抖动
     for (var k in G.cards) if (G.cards[k] > 0) G.cards[k] -= dt;
+    // 升级面板折叠/展开动画（约 0.14 秒）
+    if (G.panelOpen !== G.panelTarget) {
+      var pd = G.panelTarget - G.panelOpen, ps = 7.5 * dt;
+      G.panelOpen += Math.max(-ps, Math.min(ps, pd));
+      if (Math.abs(G.panelTarget - G.panelOpen) < 0.001) G.panelOpen = G.panelTarget;
+    }
   }
 
   /* ==================== 布局辅助 ==================== */
@@ -636,6 +645,21 @@
   function settleButtonRect() { return { x: 375 - 150, y: 748, w: 300, h: 78 }; }
   function switchBtnRect() { return { x: 336, y: 196, w: 178, h: 60 }; }
   function resetBtnRect() { return { x: 372, y: 112, w: 112, h: 30 }; }
+  // ===== 底部升级面板折叠 =====
+  var PANEL_COLLAPSED_H = 64;                 // 收起后只剩一条底栏
+  function panelTop() {
+    var p = G.panelOpen; p = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+    return (H - PANEL_COLLAPSED_H) - (H - PANEL_COLLAPSED_H - CFG.PANEL_Y) * p;
+  }
+  function panelToggleRect() {
+    if (G.panelTarget === 0) return { x: W - 24 - 118, y: panelTop() + 11, w: 118, h: 42 };
+    var tabs = panelTabs(), tw = 98;
+    var x = tabs.length > 1 ? tabRect(0, tabs.length).x - tw - 12 : W - 24 - tw;
+    return { x: x, y: panelTop() + 16, w: tw, h: 42 };
+  }
+  function togglePanel() {
+    G.panelTarget = G.panelTarget === 1 ? 0 : 1;
+  }
 
   /* ==================== 场景绘制（手绘卡通，世界坐标） ==================== */
   var WALL_BOT = 806;
@@ -1225,6 +1249,10 @@
   }
 
   function drawPanel() {
+    var top = panelTop();
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, top, W, H - top); ctx.clip();
+    ctx.translate(0, top - CFG.PANEL_Y);
     ctx.fillStyle = T.paper2; ctx.fillRect(0, CFG.PANEL_Y, W, H - CFG.PANEL_Y);
     T.line(ctx, -8, CFG.PANEL_Y, W + 8, CFG.PANEL_Y, 6, T.ink, 2);
 
@@ -1232,34 +1260,49 @@
     ctx.fillStyle = T.ink; ctx.font = 'bold 28px ' + FONT;
     ctx.fillText('设备升级', 28, 928);
 
-    // 页签（第 2 章起出现第 2 页）
-    var tabs = panelTabs(), cur = G.page;
-    if (tabs.length > 1) {
-      for (var ti = 0; ti < tabs.length; ti++) {
-        var tr = tabRect(ti, tabs.length);
-        var on = ti === cur;
-        T.box(ctx, tr.x, tr.y, tr.w, tr.h, 14, on ? T.orange : '#ecd3aa', { lw: 4.5 });
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = on ? '#fff8ea' : T.ink2;
-        ctx.font = 'bold 20px ' + FONT;
-        ctx.fillText(tabs[ti].label, tr.x + tr.w / 2, tr.y + tr.h / 2 + 1);
+    // 页签 / 卡片只在展开态绘制（收起时被底栏裁掉，不画避免残留）
+    if (G.panelOpen > 0.35) {
+      var tabs = panelTabs(), cur = G.page;
+      if (tabs.length > 1) {
+        for (var ti = 0; ti < tabs.length; ti++) {
+          var tr = tabRect(ti, tabs.length);
+          var on = ti === cur;
+          T.box(ctx, tr.x, tr.y, tr.w, tr.h, 14, on ? T.orange : '#ecd3aa', { lw: 4.5 });
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = on ? '#fff8ea' : T.ink2;
+          ctx.font = 'bold 20px ' + FONT;
+          ctx.fillText(tabs[ti].label, tr.x + tr.w / 2, tr.y + tr.h / 2 + 1);
+        }
+        ctx.textBaseline = 'alphabetic';
+      } else {
+        ctx.textAlign = 'right'; ctx.fillStyle = T.ink2; ctx.font = '18px ' + FONT;
+        ctx.fillText('价格每级 ×2', W - 24 - 106, 924);
       }
-      ctx.textBaseline = 'alphabetic';
-    } else {
-      ctx.textAlign = 'right'; ctx.fillStyle = T.ink2; ctx.font = '20px ' + FONT;
-      ctx.fillText('价格每级 ×2 · 点卡片购买', W - 28, 926);
-    }
 
-    var tab = tabs[Math.min(cur, tabs.length - 1)];
-    for (var i = 0; i < tab.ids.length; i++) {
-      var u = upgradeById(tab.ids[i]);
-      if (!u) continue;
-      var r = cardRect(i);
-      var cost = upgradeCost(u);
-      var can = G.money >= cost && !upgradeMaxed(u);
-      var sh = G.cards[u.id] || 0;
-      var ox = sh > 0 ? Math.sin(sh * 90) * 6 : 0;
-      drawCard(u, r.x + ox, r.y, r.w, r.h, cost, can);
+      var tab = tabs[Math.min(cur, tabs.length - 1)];
+      for (var i = 0; i < tab.ids.length; i++) {
+        var u = upgradeById(tab.ids[i]);
+        if (!u) continue;
+        var r = cardRect(i);
+        var cost = upgradeCost(u);
+        var can = G.money >= cost && !upgradeMaxed(u);
+        var sh = G.cards[u.id] || 0;
+        var ox = sh > 0 ? Math.sin(sh * 90) * 6 : 0;
+        drawCard(u, r.x + ox, r.y, r.w, r.h, cost, can);
+      }
+    }
+    ctx.restore();
+
+    // 折叠 / 展开按钮（屏幕坐标，不随面板内容裁切）
+    if (!G.shutter.active) {
+      var br = panelToggleRect();
+      var collapsed = G.panelTarget === 0;
+      T.box(ctx, br.x + 3, br.y + 4, br.w, br.h, 15, 'rgba(53,35,26,0.18)', { lw: 0 });
+      T.box(ctx, br.x, br.y, br.w, br.h, 15, collapsed ? T.yellow : '#ecd3aa', { lw: 4.5 });
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = T.ink; ctx.font = 'bold 20px ' + FONT;
+      ctx.fillText(collapsed ? '展开  ▲' : '收起  ▼', br.x + br.w / 2, br.y + br.h / 2 + 1);
+      ctx.textBaseline = 'alphabetic';
     }
   }
 
@@ -1434,8 +1477,15 @@
     // 换店按钮
     if (pointIn(p, switchBtnRect())) { switchStore(); return; }
 
-    // 底部面板：页签 + 升级卡片
-    if (p.y >= CFG.PANEL_Y) {
+    // 折叠/展开按钮（面板折叠时点整条底栏也能展开）
+    var pTop = panelTop();
+    if (pointIn(p, panelToggleRect())) { togglePanel(); SFX.coin(); return; }
+    if (G.panelTarget === 0) {
+      if (p.y >= pTop - 4) { G.panelTarget = 1; SFX.coin(); return; }
+    }
+    // 底部面板：页签 + 升级卡片（折叠/动画中不响应）
+    if (p.y >= pTop) {
+      if (G.panelOpen < 0.85) return;
       var tabs = panelTabs();
       if (tabs.length > 1) {
         for (var ti = 0; ti < tabs.length; ti++) {
@@ -1510,6 +1560,7 @@
     toWorld: toWorld, toScreen: toScreen, updateStats: updateStats,
     startNextChapter: startNextChapter, checkChapter: checkChapter, nextChapterRect: nextChapterRect,
     panelTabs: panelTabs, curTab: curTab, tabRect: tabRect, cardRect: cardRect,
+    panelTop: panelTop, panelToggleRect: panelToggleRect, togglePanel: togglePanel,
     autoRate: autoRate, waxMult: waxMult, gMult: gMult, upgradeCost: upgradeCost, curChapter: curChapter,
     carGap: carGap, upgradeMaxed: upgradeMaxed, applyNextChapter: applyNextChapter,
     storeTip: storeTip, storeWax: storeWax, storeHeavyW: storeHeavyW, spawnCar: spawnCar, pickWeighted: pickWeighted,
