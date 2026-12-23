@@ -28,7 +28,8 @@
 
 - 纯静态：原生 JS + Canvas 2D + WebAudio 合成音，无框架、无网络请求、无外部依赖。
 - 只用 Pointer Events（触摸 / 鼠标通用），支持 `viewport-fit=cover` 与刘海屏安全区。
-- 车辆贴图为三渲二预渲染全分辨率 PNG（`assets/cars3d/`），每车 5 张：主视图 q34 + 四段机位 front / side / top / back。
+- 车辆贴图为三渲二预渲染全分辨率 **WebP**（带 alpha，`assets/cars3d/`），每车 5 张：主视图 q34 + 四段机位 front / side / top / back；55 张合计约 **2.2MB**（原 PNG 为 12.7MB）。
+- **贴图懒加载**：启动时不下载任何贴图；某辆车要出场时才拉这辆车的 5 张（约 200KB），当前章节其余车型在空闲 1.5 秒后后台补下载。进章节/换车后再也不用等全部 11 辆车下完。
 
 ## 目录
 
@@ -40,7 +41,7 @@ src/
   sfx.js            WebAudio 合成音效
   cars.js           11 款车型贴图（q34 + front/side/top/back）与分部位泥渍定义
   main.js           状态机 / 章节推进 / 镜头 / 擦除与进度统计 / 结算 / UI / 存档
-assets/cars3d/      11 车 × 5 张贴图（sedanA/B/C、scooter、tricycle、van、suv、sport、bus、truck、mixer）
+assets/cars3d/      11 车 × 5 张 WebP 贴图（sedanA/B/C、scooter、tricycle、van、suv、sport、bus、truck、mixer）
 ```
 
 ## 已知限制（M3 原型）

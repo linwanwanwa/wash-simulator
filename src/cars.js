@@ -43,10 +43,18 @@ window.WASH = window.WASH || {};
   // 资源根路径：按 cars.js 自身位置推算（index.html 在 wash/、harness.html 在 wash/_shot/ 都能用）
   var _resBase = '';
   (function () { var sc = document.currentScript; if (sc && sc.src) _resBase = sc.src.replace(/src\/cars\.js(\?.*)?$/, ''); })();
-  // 贴图地址：优先用 WASH.EMBED_IMG 里的内嵌 data URI（单文件 / 打包版），否则走 assets/cars3d/*.png
+  // 贴图地址：优先用 WASH.EMBED_IMG 里的内嵌 data URI（单文件 / 打包版），否则走 assets/cars3d/*.webp
+  // （WebP 带 alpha，同样画质下体积约为 PNG 的 1/4~1/5，手机流量加载快得多）
   function _assetUrl(id, key) {
     var em = WASH.EMBED_IMG && WASH.EMBED_IMG[id + '_' + key];
-    return em || (_resBase + 'assets/cars3d/' + id + '_' + key + '.png');
+    return em || (_resBase + 'assets/cars3d/' + id + '_' + key + '.webp');
+  }
+  // 懒加载登记：启动时只为每张图建空 Image 占位，不下载；等车真正要出场（或切到新章节/测试）时再 KICK 赋 src
+  var _lazy = {};
+  function _regLazy(id, im, url) {
+    im.decoding = 'async';
+    (_lazy[id] = _lazy[id] || []).push({ im: im, url: url });
+    return im;
   }
   var CAR3D = {
     sedanA:   { img: _resBase + 'assets/cars3d/sedanA_q34.png',   iw: 1347, ih: 707, px: 2.5, ax: 673.3, ay: 602.4 },
@@ -68,8 +76,7 @@ window.WASH = window.WASH || {};
     CAR3D[_k].img = _assetUrl(_k, 'q34');
     var _em = WASH.EMBED_META && WASH.EMBED_META[_k + '_q34'];
     if (_em) { CAR3D[_k].iw = _em.w; CAR3D[_k].ih = _em.h; CAR3D[_k].px = _em.px; CAR3D[_k].ax = _em.ax; CAR3D[_k].ay = _em.ay; }
-    var _im = new Image();
-    _im.src = CAR3D[_k].img;
+    var _im = _regLazy(_k, new Image(), CAR3D[_k].img);
     CAR3D[_k].image = _im;
   }
   /* 四段洗车机位（front/side/top/back）：固定取景框 1650×1250 px=2.5，与 q34 同义：锚点 = 车底中心（原点）在图像中的像素坐标
@@ -87,13 +94,25 @@ window.WASH = window.WASH || {};
     for (var _vk in STAGE_VIEW_DEF) {
       if (!STAGE_VIEW_DEF.hasOwnProperty(_vk)) continue;
       var _vf = STAGE_VIEW_DEF[_vk];
-      var _vi = new Image();
-      _vi.src = _assetUrl(_k2, _vk);
+      var _vurl = _assetUrl(_k2, _vk);
+      var _vi = _regLazy(_k2, new Image(), _vurl);
       var _vm = WASH.EMBED_META && WASH.EMBED_META[_k2 + '_' + _vk] || _vf;
-      _views[_vk] = { key: _vk, img: _vi.src, image: _vi, iw: _vm.w !== undefined ? _vm.w : _vm.iw, ih: _vm.h !== undefined ? _vm.h : _vm.ih, px: _vm.px, ax: _vm.ax, ay: _vm.ay };
+      _views[_vk] = { key: _vk, img: _vurl, image: _vi, iw: _vm.w !== undefined ? _vm.w : _vm.iw, ih: _vm.h !== undefined ? _vm.h : _vm.ih, px: _vm.px, ax: _vm.ax, ay: _vm.ay };
     }
     CAR3D[_k2].views = _views;
   }
+  // 开始下载某辆车的全部贴图（q34 + 四段机位）；重复调用无副作用
+  WASH.KICK = function (id) {
+    var arr = _lazy[id];
+    if (!arr) return;
+    for (var i = 0; i < arr.length; i++) if (!arr[i].im.src) arr[i].im.src = arr[i].url;
+  };
+  WASH.KICK_ALL = function () { for (var id in _lazy) if (_lazy.hasOwnProperty(id)) WASH.KICK(id); };
+  WASH.IS_READY = function (id) {
+    var arr = _lazy[id] || [];
+    for (var i = 0; i < arr.length; i++) if (!(arr[i].im.complete && arr[i].im.naturalWidth)) return false;
+    return true;
+  };
 
   /* ---------- 三轮车（快递三轮） ---------- */
   CARS.tricycle = {

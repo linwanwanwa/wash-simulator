@@ -295,6 +295,7 @@
       if (!veh) veh = vehicleById(window.WASH_FORCE_VEH);   // 截图/自检用：允许强指定非本章车型
     }
     if (!veh) veh = pickWeighted(list);
+    if (WASH.KICK) WASH.KICK(veh.id);   // 按需下载：只加载即将出场这辆车的贴图（q34 + 四段机位，WebP 约 200KB）
     var defs = WASH.STAGES[veh.id];
     var stages = [];
     for (var i = 0; i < defs.length; i++) {
@@ -489,8 +490,20 @@
     G.cam = fullView(); G.camAnim = null;
     G.parts.length = 0; G.pops.length = 0;
     G.state = 'gap'; G.stateT = 0;
+    idlePreloadChapter();
     saveGame();
   }
+  // 空闲时预下载当前章节其余车型（不挡首屏，也不抢当前出场车的带宽）
+  function idlePreloadChapter() {
+    if (preloadTimer) clearTimeout(preloadTimer);
+    preloadTimer = setTimeout(function () {
+      preloadTimer = 0;
+      if (!WASH.KICK) return;
+      var ids = curChapter().vehicles;
+      for (var i = 0; i < ids.length; i++) WASH.KICK(ids[i]);
+    }, 1500);
+  }
+  var preloadTimer = 0;
 
   /* ==================== 多家洗车房：卷帘门切换 ==================== */
   function switchStore() {
@@ -1486,6 +1499,7 @@
   /* ==================== 启动 ==================== */
   G.state = 'gap'; G.stateT = 0.12;
   var _restored = loadGame();   // 读取本地存档（无存档则从头开始）
+  idlePreloadChapter();
   window.addEventListener('pagehide', function () { saveGame(); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) saveGame(); });
 
