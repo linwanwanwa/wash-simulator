@@ -38,7 +38,7 @@
     time: 0,
     money: 0,
     cum: 0,
-    L: { gun: 0, sponge: 0, towel: 0, sign: 0, pot: 0, wax: 0, auto: 0, renov: 0, brush: 0, conv: 0, member: 0 },
+    L: { gun: 0, sponge: 0, towel: 0, sign: 0, pot: 0, wax: 0, auto: 0, renov: 0, brush: 0, conv: 0, member: 0, chain: 0 },
     carsWashed: 0,
     chapter: 0,        // 当前章节下标（0 = 第 1 章）
     chapterBase: 0,    // 本章开始时的累计营业额
@@ -171,6 +171,7 @@
     var tabs = [{ label: '基础设备', ids: ['gun', 'sponge', 'towel', 'sign'] }];
     if (G.chapter >= 1) tabs.push({ label: '第2章 · 进阶', ids: ['pot', 'wax', 'auto', 'renov'] });
     if (G.chapter >= 2) tabs.push({ label: '第3章 · 车队', ids: ['brush', 'conv', 'member'] });
+    if (G.chapter >= 3) tabs.push({ label: '第4章 · 贵客', ids: ['chain'] });
     return tabs;
   }
   function curTab() { var t = panelTabs(); return t[Math.min(G.page, t.length - 1)]; }
@@ -180,7 +181,7 @@
   function storeTip() { return store().tip || 0; }
   function storeWax() { return store().wax || 0; }
   function storeHeavyW() { return store().heavyW || 1; }
-  function gMult() { return (1 + 0.08 * G.L.sign) * (1 + 0.12 * G.L.renov) * (1 + 0.15 * G.L.member) * (1 + storeTip()); }
+  function gMult() { return (1 + 0.08 * G.L.sign) * (1 + 0.12 * G.L.renov) * (1 + 0.15 * G.L.member) * (1 + 0.20 * G.L.chain) * (1 + storeTip()); }
   function singleMult() { return 1 + 0.15 * G.L.sponge; }
   function settleMult() { return 1 + 0.15 * G.L.towel; }
   function manualSpeed() { return 1.0 * (1 + 0.20 * G.L.gun); }
@@ -636,8 +637,9 @@
     var col = i % 2, row = Math.floor(i / 2);
     return { x: px + col * (cw + CARD_GAP), y: py + row * (chh + CARD_GAP), w: cw, h: chh };
   }
+  // 页签：<=3 个时宽 148；4 个及以上收窄到 120 给标题和收起按钮让位
   function tabRect(i, n) {
-    var tw = 148, th = 42, gap = 8;
+    var tw = n > 3 ? 120 : 148, th = 42, gap = n > 3 ? 6 : 8;
     var total = n * tw + (n - 1) * gap;
     var x0 = W - 24 - total;
     return { x: x0 + i * (tw + gap), y: 896, w: tw, h: th };
@@ -653,8 +655,9 @@
   }
   function panelToggleRect() {
     if (G.panelTarget === 0) return { x: W - 24 - 118, y: panelTop() + 11, w: 118, h: 42 };
-    var tabs = panelTabs(), tw = 98;
-    var x = tabs.length > 1 ? tabRect(0, tabs.length).x - tw - 12 : W - 24 - tw;
+    var tabs = panelTabs(), wide = tabs.length > 3;
+    var tw = wide ? 80 : 98;
+    var x = tabs.length > 1 ? tabRect(0, tabs.length).x - tw - (wide ? 8 : 12) : W - 24 - tw;
     return { x: x, y: panelTop() + 16, w: tw, h: 42 };
   }
   function togglePanel() {
@@ -1195,7 +1198,7 @@
     var pct = Math.max(0, Math.min(1, G.cum / target));
     ctx.textAlign = 'left'; ctx.fillStyle = T.ink; ctx.font = 'bold 22px ' + FONT;
     ctx.fillText('第 ' + ch.no + ' 章 · ' + ch.title + (G.chapterDone ? '（已完成）' : ''), 30, 133);
-    ctx.textAlign = 'right'; ctx.fillStyle = T.ink2; ctx.font = 'bold 20px ' + FONT;
+    ctx.textAlign = 'right'; ctx.fillStyle = T.ink2; ctx.font = 'bold ' + (target >= 10000000 ? 17 : 20) + 'px ' + FONT;
     ctx.fillText('¥' + fmtInt(G.cum) + ' / ¥' + fmtInt(target), W - 30, 133);
     T.box(ctx, 30, 142, W - 60, 18, 9, '#ecd3aa', { lw: 4 });
     if (pct > 0.01) {
@@ -1256,13 +1259,14 @@
     ctx.fillStyle = T.paper2; ctx.fillRect(0, CFG.PANEL_Y, W, H - CFG.PANEL_Y);
     T.line(ctx, -8, CFG.PANEL_Y, W + 8, CFG.PANEL_Y, 6, T.ink, 2);
 
+    var _tabsNow = panelTabs();
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = T.ink; ctx.font = 'bold 28px ' + FONT;
+    ctx.fillStyle = T.ink; ctx.font = 'bold ' + (_tabsNow.length > 3 ? 24 : 28) + 'px ' + FONT;
     ctx.fillText('设备升级', 28, 928);
 
     // 页签 / 卡片只在展开态绘制（收起时被底栏裁掉，不画避免残留）
     if (G.panelOpen > 0.35) {
-      var tabs = panelTabs(), cur = G.page;
+      var tabs = _tabsNow, cur = G.page;
       if (tabs.length > 1) {
         for (var ti = 0; ti < tabs.length; ti++) {
           var tr = tabRect(ti, tabs.length);
@@ -1270,7 +1274,7 @@
           T.box(ctx, tr.x, tr.y, tr.w, tr.h, 14, on ? T.orange : '#ecd3aa', { lw: 4.5 });
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = on ? '#fff8ea' : T.ink2;
-          ctx.font = 'bold 20px ' + FONT;
+          ctx.font = 'bold ' + (tabs.length > 3 ? 16 : 20) + 'px ' + FONT;
           ctx.fillText(tabs[ti].label, tr.x + tr.w / 2, tr.y + tr.h / 2 + 1);
         }
         ctx.textBaseline = 'alphabetic';

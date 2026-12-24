@@ -67,7 +67,9 @@ window.WASH = window.WASH || {};
     sport:    { img: _resBase + 'assets/cars3d/sport_q34.png',    iw: 1357, ih: 562, px: 2.5, ax: 678.4, ay: 454.9 },
     bus:      { img: _resBase + 'assets/cars3d/bus_q34.png',      iw: 1621, ih: 838, px: 2.5, ax: 810.4, ay: 717.4 },
     truck:    { img: _resBase + 'assets/cars3d/truck_q34.png',    iw: 1651, ih: 808, px: 2.5, ax: 825.4, ay: 684.9 },
-    mixer:    { img: _resBase + 'assets/cars3d/mixer_q34.png',    iw: 1700, ih: 822, px: 2.5, ax: 849.7, ay: 696.8 }
+    mixer:    { img: _resBase + 'assets/cars3d/mixer_q34.webp',    iw: 1700, ih: 822, px: 2.5, ax: 849.7, ay: 696.8 },
+    rv:       { img: _resBase + 'assets/cars3d/rv_q34.webp',       iw: 1739, ih: 851, px: 2.5, ax: 869.3, ay: 722.8 },
+    firetruck:{ img: _resBase + 'assets/cars3d/firetruck_q34.webp',iw: 1720, ih: 914, px: 2.5, ax: 859.9, ay: 785.3 }
   };
   W.CAR3D = CAR3D;
   W.SPRITE_S = 1.06;
@@ -305,6 +307,8 @@ window.WASH = window.WASH || {};
   CARS.bus   = { w: 680, h: 360, sprite: CAR3D.bus,   draw: CARS.sedan.draw };
   CARS.truck = { w: 680, h: 350, sprite: CAR3D.truck, draw: CARS.sedan.draw };
   CARS.mixer = { w: 700, h: 350, sprite: CAR3D.mixer, draw: CARS.sedan.draw };
+  CARS.rv       = { w: 700, h: 350, sprite: CAR3D.rv,        draw: CARS.sedan.draw };
+  CARS.firetruck= { w: 700, h: 360, sprite: CAR3D.firetruck, draw: CARS.sedan.draw };
 
   /* ================= 分部位（固定顺序：前 → 侧 → 上 → 后） =================
    * fx / fy：镜头聚焦点（车身局部坐标）；zoom：特写倍数；count：该部位泥块数；area：泥块生成区域
@@ -378,6 +382,19 @@ window.WASH = window.WASH || {};
       { id: 'side',  name: '侧面',     fx: 30,   fy: -88, zoom: 1.55, count: 4, area: { x0: -70,  x1: 196,  y0: -140, y1: -36,  rMin: 24, rMax: 30 } },
       { id: 'top',   name: '车顶',     fx: 70,   fy: -148, zoom: 1.55, count: 3, area: { x0: -40,  x1: 180,  y0: -166, y1: -126, rMin: 20, rMax: 25 } },
       { id: 'back',  name: '车尾',     fx: 298,  fy: -84, zoom: 1.65, count: 3, area: { x0: 244,  x1: 332,  y0: -124, y1: -40,  rMin: 24, rMax: 30 } }
+    ],
+    /* ---- 第 4 章车型（贵客：12 块大泥，单车 2000 / 4000） ---- */
+    rv: [
+      { id: 'front', name: '前盖板',   fx: -282, fy: -64, zoom: 1.65, count: 3, area: { x0: -318, x1: -212, y0: -102, y1: -30, rMin: 22, rMax: 28 } },
+      { id: 'side',  name: '侧面',     fx: 0,    fy: -72, zoom: 1.55, count: 3, area: { x0: -200, x1: 200,  y0: -124, y1: -18, rMin: 24, rMax: 30 } },
+      { id: 'top',   name: '车顶',     fx: 20,   fy: -152, zoom: 1.55, count: 3, area: { x0: -130, x1: 170,  y0: -172, y1: -132, rMin: 20, rMax: 25 } },
+      { id: 'back',  name: '车尾',     fx: 286,  fy: -70, zoom: 1.65, count: 3, area: { x0: 238,  x1: 330,  y0: -112, y1: -32, rMin: 24, rMax: 30 } }
+    ],
+    firetruck: [
+      { id: 'front', name: '前盖板',   fx: -288, fy: -64, zoom: 1.65, count: 3, area: { x0: -322, x1: -222, y0: -108, y1: -30, rMin: 24, rMax: 30 } },
+      { id: 'side',  name: '侧面',     fx: 20,   fy: -76, zoom: 1.55, count: 4, area: { x0: -190, x1: 230,  y0: -130, y1: -20, rMin: 24, rMax: 30 } },
+      { id: 'top',   name: '车顶',     fx: 40,   fy: -154, zoom: 1.55, count: 2, area: { x0: -100, x1: 190,  y0: -176, y1: -136, rMin: 20, rMax: 25 } },
+      { id: 'back',  name: '车尾',     fx: 292,  fy: -74, zoom: 1.65, count: 3, area: { x0: 240,  x1: 334,  y0: -118, y1: -36, rMin: 24, rMax: 30 } }
     ]
   };
 

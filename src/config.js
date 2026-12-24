@@ -26,6 +26,11 @@ WASH.CFG = {
       no: 3, title: '车队上门', abs: 2000000, target: 1949000, tagline: '公交公司和工地队长找上门，大车车队来了',
       vehicles: ['bus', 'truck', 'mixer'],
       upgrades: ['brush', 'conv', 'member']
+    },
+    {
+      no: 4, title: '贵客临门', abs: 20000000, target: 18000000, tagline: '消防队来做公益清洗，房车贵客也找上门',
+      vehicles: ['rv', 'firetruck'],
+      upgrades: ['chain']
     }
   ],
 
@@ -41,7 +46,9 @@ WASH.CFG = {
     { id: 'sport',    name: '烈焰跑车',     B: 320,  m: 8,  ch: 2 },
     { id: 'bus',      name: '城市公交车',   B: 400,  m: 10, ch: 3 },
     { id: 'truck',    name: '大卡车',       B: 800,  m: 10, ch: 3 },
-    { id: 'mixer',    name: '混凝土搅拌车', B: 1600, m: 12, ch: 3 }
+    { id: 'mixer',    name: '混凝土搅拌车', B: 1600, m: 12, ch: 3 },
+    { id: 'rv',       name: '房车',         B: 2000, m: 12, ch: 4 },
+    { id: 'firetruck',name: '消防车',       B: 4000, m: 12, ch: 4 }
   ],
 
   // 全部升级：成本 = base × 2^等级（第 3 章新增 3 项；传送带满级 23 级）
@@ -56,7 +63,8 @@ WASH.CFG = {
     { id: 'renov',  name: '装修',     glyph: '装', color: '#d9564a', base: 2500, effect: '全局小费 +12%/级' },
     { id: 'brush',  name: '自动滚刷', glyph: '刷', color: '#7a5cff', base: 25000, effect: '自动擦除 +2.5 块/秒' },
     { id: 'conv',   name: '传送带',   glyph: '带', color: '#2c8c7a', base: 40000, max: 23, effect: '来车间隔 −0.08 秒/级' },
-    { id: 'member', name: '会员卡',   glyph: '卡', color: '#c9483f', base: 60000, effect: '全局小费 +15%/级' }
+    { id: 'member', name: '会员卡',   glyph: '卡', color: '#c9483f', base: 60000, effect: '全局小费 +15%/级' },
+    { id: 'chain',  name: '连锁招牌', glyph: '链', color: '#8a5a2b', base: 1200000, effect: '全局小费 +20%/级' }
   ],
 
   // 手感参数
