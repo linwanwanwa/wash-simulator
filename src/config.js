@@ -31,6 +31,11 @@ WASH.CFG = {
       no: 4, title: '贵客临门', abs: 1500000, target: 1250000, tagline: '消防队来做公益清洗，房车贵客也找上门',
       vehicles: ['rv', 'firetruck'],
       upgrades: ['chain']
+    },
+    {
+      no: 5, title: '上天下海', abs: 20000000, target: 18500000, tagline: '私人飞机和豪华游艇开进洗车房，隧道洗车机上线',
+      vehicles: ['plane', 'yacht'],
+      upgrades: ['tunnel']
     }
   ],
 
@@ -48,7 +53,9 @@ WASH.CFG = {
     { id: 'truck',    name: '大卡车',       B: 800,  m: 10, ch: 3 },
     { id: 'mixer',    name: '混凝土搅拌车', B: 1600, m: 12, ch: 3 },
     { id: 'rv',       name: '房车',         B: 2000, m: 12, ch: 4 },
-    { id: 'firetruck',name: '消防车',       B: 4000, m: 12, ch: 4 }
+    { id: 'firetruck',name: '消防车',       B: 4000, m: 12, ch: 4 },
+    { id: 'plane',    name: '私人飞机',     B: 6000, m: 12, ch: 5 },
+    { id: 'yacht',    name: '豪华游艇',     B: 10000, m: 13, ch: 5 }
   ],
 
   // 全部升级：成本 = base × 2^等级（第 3 章新增 3 项；传送带满级 23 级）
@@ -64,7 +71,8 @@ WASH.CFG = {
     { id: 'brush',  name: '自动滚刷', glyph: '刷', color: '#7a5cff', base: 25000, effect: '自动擦除 +2.5 块/秒' },
     { id: 'conv',   name: '传送带',   glyph: '带', color: '#2c8c7a', base: 40000, max: 23, effect: '来车间隔 −0.08 秒/级' },
     { id: 'member', name: '会员卡',   glyph: '卡', color: '#c9483f', base: 60000, effect: '全局小费 +15%/级' },
-    { id: 'chain',  name: '连锁招牌', glyph: '链', color: '#8a5a2b', base: 150000, effect: '全局小费 +20%/级' }
+    { id: 'chain',  name: '连锁招牌', glyph: '链', color: '#8a5a2b', base: 150000, effect: '全局小费 +20%/级' },
+    { id: 'tunnel', name: '隧道洗车机', glyph: '隧', color: '#4a6fa5', base: 400000, effect: '自动擦除 +6 块/秒/级' }
   ],
 
   // ===== M7：手持工具（可随时切换；小水枪为初始工具，其余金币解锁） =====
@@ -159,6 +167,17 @@ WASH.CFG = {
       puddle: 'rgba(238,251,255,0.85)',
       poster: { bg: '#fff7d6', title: '精洗', price: '¥12', sub: '海风套餐' },
       shelf: ['#f2a93b', '#d94a2b', '#2a9d8f', '#3d7fb8']
+    },
+    {
+      name: '云湾洗车港', tag: '海空旗舰店',
+      tip: 0.25, effect: '全场小费 +25%',
+      signBg: '#5848b6', signFg: '#fff8ea',
+      wallTop: '#e9e8fc', wallBot: '#cfd1f5', stripe: '#dbdcfa',
+      wainscot: '#5d6db8', wainscotTop: '#7d8bd1',
+      floorA: '#b8c4ea', floorB: '#a7b5e0', grid: '#44548f',
+      puddle: 'rgba(236,247,255,0.86)',
+      poster: { bg: '#fff4d9', title: '海空精洗', price: '¥20', sub: '旗舰专享' },
+      shelf: ['#5848b6', '#f2a04a', '#2a9d8f', '#d9564a']
     }
   ],
 };

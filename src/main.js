@@ -38,7 +38,7 @@
     time: 0,
     money: 0,
     cum: 0,
-    L: { gun: 0, sponge: 0, towel: 0, sign: 0, pot: 0, wax: 0, auto: 0, renov: 0, brush: 0, conv: 0, member: 0, chain: 0 },
+    L: { gun: 0, sponge: 0, towel: 0, sign: 0, pot: 0, wax: 0, auto: 0, renov: 0, brush: 0, conv: 0, member: 0, chain: 0, tunnel: 0 },
     carsWashed: 0,
     chapter: 0,        // 当前章节下标（0 = 第 1 章）
     chapterBase: 0,    // 本章开始时的累计营业额
@@ -219,9 +219,10 @@
   // 面板页签：第 1 页 = 第 1 章升级；第 2 章起多出第 2 页；第 3 章起多出第 3 页
   function panelTabs() {
     var tabs = [{ label: '基础设备', ids: ['gun', 'sponge', 'towel', 'sign'] }];
-    if (G.chapter >= 1) tabs.push({ label: '第2章 · 进阶', ids: ['pot', 'wax', 'auto', 'renov'] });
-    if (G.chapter >= 2) tabs.push({ label: '第3章 · 车队', ids: ['brush', 'conv', 'member'] });
-    if (G.chapter >= 3) tabs.push({ label: '第4章 · 贵客', ids: ['chain'] });
+    if (G.chapter >= 1) tabs.push({ label: '2章·进阶', ids: ['pot', 'wax', 'auto', 'renov'] });
+    if (G.chapter >= 2) tabs.push({ label: '3章·车队', ids: ['brush', 'conv', 'member'] });
+    if (G.chapter >= 3) tabs.push({ label: '4章·贵客', ids: ['chain'] });
+    if (G.chapter >= 4) tabs.push({ label: '5章·海空', ids: ['tunnel'] });
     tabs.push({ label: '老板技能', skill: true, ids: [] });
     return tabs;
   }
@@ -253,7 +254,7 @@
   function settleMult() { return 1 + 0.15 * G.L.towel; }
   function manualSpeed() { return 1.0 * (1 + 0.20 * G.L.gun) * (1 + 0.10 * skillLv('dexterity') + 0.20 * skillLv('master')); }
   function waxMult() { return (1 + 0.20 * G.L.wax) * (1 + storeWax()) * (1 + 0.15 * skillLv('precision')); }
-  function autoRate() { return (0.5 * G.L.auto + 0.4 * G.L.pot + 2.5 * G.L.brush) * (1 + 0.10 * skillLv('apprentice') + 0.15 * skillLv('brushcare') + 0.25 * skillLv('unmanned')); }   // 自动擦除（块/秒），滚刷 +2.5/级
+  function autoRate() { return (0.5 * G.L.auto + 0.4 * G.L.pot + 2.5 * G.L.brush + 6 * G.L.tunnel) * (1 + 0.10 * skillLv('apprentice') + 0.15 * skillLv('brushcare') + 0.25 * skillLv('unmanned')); }   // 自动擦除（块/秒），滚刷 +2.5/级，隧道洗车机 +6/级
   // 传送带：每级减少来车间隔 0.08 秒，最多 23 级，最低 0.20 秒
   function carGap() { return Math.max(0.20, CFG.CAR_GAP - 0.08 * Math.min(23, G.L.conv)); }
   function enterTime() { return CFG.ENTER_T * Math.max(0.3, 1 - 0.10 * skillLv('convspeed')); }
@@ -823,7 +824,7 @@
   }
   // 页签：<=3 个时宽 148；4 个 120；5 个（含老板技能页）112
   function tabRect(i, n) {
-    var tw = n >= 5 ? 112 : (n > 3 ? 120 : 148), th = 42, gap = n >= 5 ? 5 : (n > 3 ? 6 : 8);
+    var tw = n >= 6 ? 96 : (n >= 5 ? 112 : (n > 3 ? 120 : 148)), th = 42, gap = n >= 6 ? 4 : (n >= 5 ? 5 : (n > 3 ? 6 : 8));
     var total = n * tw + (n - 1) * gap;
     var x0 = W - 24 - total;
     return { x: x0 + i * (tw + gap), y: 896, w: tw, h: th };
@@ -1850,7 +1851,7 @@
           T.box(ctx, tr.x, tr.y, tr.w, tr.h, 14, on ? T.orange : '#ecd3aa', { lw: 4.5 });
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = on ? '#fff8ea' : T.ink2;
-          ctx.font = 'bold ' + (tabs.length >= 5 ? 15 : (tabs.length > 3 ? 16 : 20)) + 'px ' + FONT;
+          ctx.font = 'bold ' + (tabs.length >= 6 ? 14 : (tabs.length >= 5 ? 15 : (tabs.length > 3 ? 16 : 20))) + 'px ' + FONT;
           var lab = tabs[ti].label;
           if (tabs[ti].skill) lab = '技能 ' + G.sp + '点';
           ctx.fillText(lab, tr.x + tr.w / 2, tr.y + tr.h / 2 + 1);
