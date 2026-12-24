@@ -47,7 +47,9 @@ window.WASH = window.WASH || {};
   // （WebP 带 alpha，同样画质下体积约为 PNG 的 1/4~1/5，手机流量加载快得多）
   function _assetUrl(id, key) {
     var em = WASH.EMBED_IMG && WASH.EMBED_IMG[id + '_' + key];
-    return em || (_resBase + 'assets/cars3d/' + id + '_' + key + '.webp');
+    // 写实样板车替换了同名贴图，带版本号强制刷新缓存；其余车型保持原 URL 避免重复下载
+    var ver = id === 'sedanA' ? '?v=m9r1' : '';
+    return em || (_resBase + 'assets/cars3d/' + id + '_' + key + '.webp' + ver);
   }
   // 懒加载登记：启动时只为每张图建空 Image 占位，不下载；等车真正要出场（或切到新章节/测试）时再 KICK 赋 src
   var _lazy = {};
@@ -57,7 +59,7 @@ window.WASH = window.WASH || {};
     return im;
   }
   var CAR3D = {
-    sedanA:   { img: _resBase + 'assets/cars3d/sedanA_q34.png',   iw: 1347, ih: 707, px: 2.5, ax: 673.3, ay: 602.4 },
+    sedanA:   { img: _resBase + 'assets/cars3d/sedanA_q34.png',   iw: 1360, ih: 720, px: 2.5, ax: 680.0, ay: 631.5 },
     sedanB:   { img: _resBase + 'assets/cars3d/sedanB_q34.png',   iw: 1314, ih: 694, px: 2.5, ax: 656.6, ay: 588.4 },
     sedanC:   { img: _resBase + 'assets/cars3d/sedanC_q34.png',   iw: 1324, ih: 544, px: 2.5, ax: 661.9, ay: 440.1 },
     scooter:  { img: _resBase + 'assets/cars3d/scooter_q34.png',  iw: 966,  ih: 671, px: 2.5, ax: 482.9, ay: 585.7 },
@@ -94,7 +96,7 @@ window.WASH = window.WASH || {};
   };
   W.STAGE_VIEW_DEF = STAGE_VIEW_DEF;   // 固定取景框（完整 3300×2500 坐标系），污渍层绘制时按它定位
   // 每车四段机位裁剪掉透明留白后的实际贴图元数据（2× 预渲染 → 裁到车身 bbox → WebP）
-  var STAGE_VIEW_META = {"sedanA":{"front":{"w":1964,"h":1200,"ax":973,"ay":1051.1},"side":{"w":2143,"h":1098,"ax":976,"ay":1028.9},"top":{"w":2155,"h":1304,"ax":1021,"ay":871.0},"back":{"w":2020,"h":1118,"ax":1028,"ay":976.3}},"sedanB":{"front":{"w":1843,"h":1139,"ax":889,"ay":1007.1},"side":{"w":2014,"h":1065,"ax":896,"ay":1000.9},"top":{"w":2009,"h":1239,"ax":922,"ay":855.0},"back":{"w":1891,"h":1134,"ax":988,"ay":996.3}},"sedanC":{"front":{"w":1952,"h":923,"ax":979,"ay":772.1},"side":{"w":2098,"h":809,"ax":955,"ay":739.9},"top":{"w":2120,"h":1238,"ax":1009,"ay":801.0},"back":{"w":2000,"h":873,"ax":1007,"ay":733.3}},"scooter":{"front":{"w":1226,"h":1075,"ax":525,"ay":996.1},"side":{"w":1406,"h":1099,"ax":580,"ay":1049.9},"top":{"w":1377,"h":944,"ax":575,"ay":720.0},"back":{"w":1265,"h":1188,"ax":729,"ay":1084.3}},"tricycle":{"front":{"w":1440,"h":1057,"ax":589,"ay":967.1},"side":{"w":1656,"h":1091,"ax":660,"ay":1029.9},"top":{"w":1619,"h":1138,"ax":650,"ay":848.0},"back":{"w":1484,"h":1195,"ax":880,"ay":1071.3}},"van":{"front":{"w":1967,"h":1278,"ax":931,"ay":1138.1},"side":{"w":2117,"h":1182,"ax":901,"ay":1113.9},"top":{"w":2139,"h":1379,"ax":957,"ay":961.0},"back":{"w":2018,"h":1250,"ax":1073,"ay":1102.3}},"suv":{"front":{"w":2032,"h":1309,"ax":987,"ay":1168.1},"side":{"w":2204,"h":1199,"ax":976,"ay":1130.9},"top":{"w":2221,"h":1382,"ax":1027,"ay":948.0},"back":{"w":2088,"h":1271,"ax":1083,"ay":1122.3}},"sport":{"front":{"w":1975,"h":995,"ax":979,"ay":844.1},"side":{"w":2122,"h":830,"ax":955,"ay":760.9},"top":{"w":2144,"h":1327,"ax":1009,"ay":890.0},"back":{"w":2025,"h":876,"ax":1032,"ay":733.3}},"bus":{"front":{"w":2346,"h":1416,"ax":1145,"ay":1259.1},"side":{"w":2494,"h":1317,"ax":1086,"ay":1240.9},"top":{"w":2517,"h":1648,"ax":1146,"ay":1174.0},"back":{"w":2393,"h":1386,"ax":1244,"ay":1217.3}},"truck":{"front":{"w":2326,"h":1407,"ax":1099,"ay":1255.1},"side":{"w":2521,"h":1274,"ax":1091,"ay":1196.9},"top":{"w":2538,"h":1680,"ax":1143,"ay":1220.0},"back":{"w":2378,"h":1396,"ax":1266,"ay":1224.3}},"mixer":{"front":{"w":2288,"h":1363,"ax":1026,"ay":1217.1},"side":{"w":2480,"h":1233,"ax":1001,"ay":1154.9},"top":{"w":2497,"h":1554,"ax":1055,"ay":1104.0},"back":{"w":2341,"h":1390,"ax":1308,"ay":1213.3}},"rv":{"front":{"w":2483,"h":1432,"ax":1200,"ay":1271.1},"side":{"w":2639,"h":1309,"ax":1136,"ay":1229.9},"top":{"w":2660,"h":1715,"ax":1194,"ay":1219.0},"back":{"w":2530,"h":1425,"ax":1329,"ay":1246.3}},"firetruck":{"front":{"w":2470,"h":1478,"ax":1206,"ay":1315.1},"side":{"w":2635,"h":1427,"ax":1156,"ay":1347.9},"top":{"w":2656,"h":1660,"ax":1213,"ay":1170.0},"back":{"w":2515,"h":1523,"ax":1309,"ay":1346.3}},"plane":{"front":{"w":2635,"h":1626,"ax":1261,"ay":1487.1},"side":{"w":2907,"h":1475,"ax":1451,"ay":1360.9},"top":{"w":2890,"h":2032,"ax":1402,"ay":1368.0},"back":{"w":2705,"h":1427,"ax":1410,"ay":1234.3}},"yacht":{"front":{"w":2763,"h":1707,"ax":1352,"ay":1618.1},"side":{"w":2858,"h":1677,"ax":1357,"ay":1597.9},"top":{"w":2951,"h":1647,"ax":1419,"ay":1228.0},"back":{"w":2827,"h":1693,"ax":1449,"ay":1528.3}}};
+  var STAGE_VIEW_META = {"sedanA":{"front":{"w":1650,"h":1286,"ax":825.0,"ay":1136.1},"side":{"w":2100,"h":1098,"ax":1050.0,"ay":922.9},"top":{"w":1900,"h":1413,"ax":950.0,"ay":1187.0},"back":{"w":1850,"h":1074,"ax":925.0,"ay":912.3}},"sedanB":{"front":{"w":1843,"h":1139,"ax":889,"ay":1007.1},"side":{"w":2014,"h":1065,"ax":896,"ay":1000.9},"top":{"w":2009,"h":1239,"ax":922,"ay":855.0},"back":{"w":1891,"h":1134,"ax":988,"ay":996.3}},"sedanC":{"front":{"w":1952,"h":923,"ax":979,"ay":772.1},"side":{"w":2098,"h":809,"ax":955,"ay":739.9},"top":{"w":2120,"h":1238,"ax":1009,"ay":801.0},"back":{"w":2000,"h":873,"ax":1007,"ay":733.3}},"scooter":{"front":{"w":1226,"h":1075,"ax":525,"ay":996.1},"side":{"w":1406,"h":1099,"ax":580,"ay":1049.9},"top":{"w":1377,"h":944,"ax":575,"ay":720.0},"back":{"w":1265,"h":1188,"ax":729,"ay":1084.3}},"tricycle":{"front":{"w":1440,"h":1057,"ax":589,"ay":967.1},"side":{"w":1656,"h":1091,"ax":660,"ay":1029.9},"top":{"w":1619,"h":1138,"ax":650,"ay":848.0},"back":{"w":1484,"h":1195,"ax":880,"ay":1071.3}},"van":{"front":{"w":1967,"h":1278,"ax":931,"ay":1138.1},"side":{"w":2117,"h":1182,"ax":901,"ay":1113.9},"top":{"w":2139,"h":1379,"ax":957,"ay":961.0},"back":{"w":2018,"h":1250,"ax":1073,"ay":1102.3}},"suv":{"front":{"w":2032,"h":1309,"ax":987,"ay":1168.1},"side":{"w":2204,"h":1199,"ax":976,"ay":1130.9},"top":{"w":2221,"h":1382,"ax":1027,"ay":948.0},"back":{"w":2088,"h":1271,"ax":1083,"ay":1122.3}},"sport":{"front":{"w":1975,"h":995,"ax":979,"ay":844.1},"side":{"w":2122,"h":830,"ax":955,"ay":760.9},"top":{"w":2144,"h":1327,"ax":1009,"ay":890.0},"back":{"w":2025,"h":876,"ax":1032,"ay":733.3}},"bus":{"front":{"w":2346,"h":1416,"ax":1145,"ay":1259.1},"side":{"w":2494,"h":1317,"ax":1086,"ay":1240.9},"top":{"w":2517,"h":1648,"ax":1146,"ay":1174.0},"back":{"w":2393,"h":1386,"ax":1244,"ay":1217.3}},"truck":{"front":{"w":2326,"h":1407,"ax":1099,"ay":1255.1},"side":{"w":2521,"h":1274,"ax":1091,"ay":1196.9},"top":{"w":2538,"h":1680,"ax":1143,"ay":1220.0},"back":{"w":2378,"h":1396,"ax":1266,"ay":1224.3}},"mixer":{"front":{"w":2288,"h":1363,"ax":1026,"ay":1217.1},"side":{"w":2480,"h":1233,"ax":1001,"ay":1154.9},"top":{"w":2497,"h":1554,"ax":1055,"ay":1104.0},"back":{"w":2341,"h":1390,"ax":1308,"ay":1213.3}},"rv":{"front":{"w":2483,"h":1432,"ax":1200,"ay":1271.1},"side":{"w":2639,"h":1309,"ax":1136,"ay":1229.9},"top":{"w":2660,"h":1715,"ax":1194,"ay":1219.0},"back":{"w":2530,"h":1425,"ax":1329,"ay":1246.3}},"firetruck":{"front":{"w":2470,"h":1478,"ax":1206,"ay":1315.1},"side":{"w":2635,"h":1427,"ax":1156,"ay":1347.9},"top":{"w":2656,"h":1660,"ax":1213,"ay":1170.0},"back":{"w":2515,"h":1523,"ax":1309,"ay":1346.3}},"plane":{"front":{"w":2635,"h":1626,"ax":1261,"ay":1487.1},"side":{"w":2907,"h":1475,"ax":1451,"ay":1360.9},"top":{"w":2890,"h":2032,"ax":1402,"ay":1368.0},"back":{"w":2705,"h":1427,"ax":1410,"ay":1234.3}},"yacht":{"front":{"w":2763,"h":1707,"ax":1352,"ay":1618.1},"side":{"w":2858,"h":1677,"ax":1357,"ay":1597.9},"top":{"w":2951,"h":1647,"ax":1419,"ay":1228.0},"back":{"w":2827,"h":1693,"ax":1449,"ay":1528.3}}};
   W.STAGE_VIEW_META = STAGE_VIEW_META;
   W.STAGE_VIEW_KEYS = ['front', 'side', 'top', 'back'];
   for (var _k2 in CAR3D) {
@@ -187,6 +189,14 @@ window.WASH = window.WASH || {};
   // 把整张污渍贴图裁到该部位机位里对应的作业区域（按车身在画面中的实际包围盒取比例，四段各自适配）
   // stageIdx: 0 前盖（画面中左·下）/ 1 侧面（中部）/ 2 车顶（上部）/ 3 车尾（右·下）
   // M7.3：区域放大 + 轮廓蒙版 —— 每段脏「车身的一片」（贴着车身轮廓），段内边界不规则柔边，不再是一个悬空椭圆团
+  var DIRT_REGION_BY_CAR = {
+    sedanA: [
+      [0.00, 0.48, 0.28, 0.96],
+      [0.05, 0.92, 0.32, 1.00],
+      [0.06, 0.92, 0.00, 0.60],
+      [0.43, 1.00, 0.20, 1.00]
+    ]
+  };
   var DIRT_REGION = [
     [0.00, 0.57, 0.20, 1.00],   // 前盖板：车头/前盖/前轮一带（到车身约 57% 处）
     [0.05, 0.92, 0.32, 1.00],   // 侧面：车身中下段一整条
@@ -194,7 +204,7 @@ window.WASH = window.WASH || {};
     [0.43, 1.00, 0.20, 1.00]    // 车尾：后半截（车尾 43%~100%）
   ];
   // 求某部位在污渍贴图上的作业矩形 {x0,y0,x1,y1}（贴图坐标）
-  W.dirtRegionRect = function (mud, stageIdx) {
+  W.dirtRegionRect = function (mud, stageIdx, carId) {
     var src = mud.canvas, W0 = src.width, H0 = src.height;
     var tw = 110, th = 84, tc = document.createElement('canvas');
     tc.width = tw; tc.height = th;
@@ -211,7 +221,8 @@ window.WASH = window.WASH || {};
     var sx = W0 / tw, sy = H0 / th;
     var cx0 = bx0 * sx, cx1 = (bx1 + 1) * sx, cy0 = by0 * sy, cy1 = (by1 + 1) * sy;
     var bw = cx1 - cx0, bh = cy1 - cy0;
-    var fr = DIRT_REGION[Math.max(0, Math.min(3, stageIdx))];
+    var sIdx = Math.max(0, Math.min(3, stageIdx));
+    var fr = (carId && DIRT_REGION_BY_CAR[carId] && DIRT_REGION_BY_CAR[carId][sIdx]) || DIRT_REGION[sIdx];
     return {
       x0: Math.max(0, cx0 + fr[0] * bw), x1: Math.min(W0, cx0 + fr[1] * bw),
       y0: Math.max(0, cy0 + fr[2] * bh), y1: Math.min(H0, cy0 + fr[3] * bh)
@@ -255,7 +266,7 @@ window.WASH = window.WASH || {};
     return cv;
   }
   W.maskStageDirt = function (mud, stageIdx, carId) {
-    var rect = W.dirtRegionRect(mud, stageIdx);
+    var rect = W.dirtRegionRect(mud, stageIdx, carId);
     if (!rect) return;
     var W0 = mud.canvas.width, H0 = mud.canvas.height;
     var x0 = rect.x0, x1 = rect.x1, y0 = rect.y0, y1 = rect.y1;
@@ -599,10 +610,10 @@ window.WASH = window.WASH || {};
       { id: 'back',  name: '车尾',     fx: 88,  fy: -72,  zoom: 1.70, count: 2, area: { x0: 56,  x1: 106, y0: -116, y1: -42, rMin: 19, rMax: 23 } }
     ],
     sedanA: [
-      { id: 'front', name: '前盖板',   fx: -120, fy: -78, zoom: 1.65, count: 2, area: { x0: -168, x1: -72, y0: -102, y1: -54, rMin: 24, rMax: 30 } },
-      { id: 'side',  name: '侧面',     fx: 0,    fy: -72, zoom: 1.55, count: 2, area: { x0: -46,  x1: 46,  y0: -104, y1: -42, rMin: 24, rMax: 30 } },
-      { id: 'top',   name: '车顶',     fx: 32,   fy: -154, zoom: 1.55, count: 1, area: { x0: -12,  x1: 78,  y0: -164, y1: -140, rMin: 20, rMax: 24 } },
-      { id: 'back',  name: '车尾',     fx: 134,  fy: -68, zoom: 1.65, count: 1, area: { x0: 92,   x1: 172, y0: -96,  y1: -42, rMin: 24, rMax: 30 } }
+      { id: 'front', name: '前盖板',   fx: -55,  fy: -92, zoom: 1.30, count: 2, area: { x0: -168, x1: -72, y0: -102, y1: -54, rMin: 24, rMax: 30 } },
+      { id: 'side',  name: '侧面',     fx: 0,    fy: -82, zoom: 1.45, count: 2, area: { x0: -46,  x1: 46,  y0: -104, y1: -42, rMin: 24, rMax: 30 } },
+      { id: 'top',   name: '车顶',     fx: 20,   fy: -120, zoom: 1.45, count: 1, area: { x0: -12,  x1: 78,  y0: -164, y1: -140, rMin: 20, rMax: 24 } },
+      { id: 'back',  name: '车尾',     fx: 55,   fy: -86, zoom: 1.80, count: 1, area: { x0: 92,   x1: 172, y0: -96,  y1: -42, rMin: 24, rMax: 30 } }
     ],
     sedanB: [
       { id: 'front', name: '前盖板',   fx: -128, fy: -72, zoom: 1.65, count: 2, area: { x0: -166, x1: -92, y0: -96,  y1: -48, rMin: 24, rMax: 30 } },
