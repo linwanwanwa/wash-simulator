@@ -300,11 +300,14 @@
     }
     if (!veh) veh = pickWeighted(list);
     if (WASH.KICK) WASH.KICK(veh.id);   // 按需下载：只加载即将出场这辆车的贴图（q34 + 四段机位，WebP 约 200KB）
+    // 每 6 辆车来一位「贵客包场」（收益 ×3，金泥块概率也翻倍），用来给节奏加一点惊喜
+    var isVip = (G.carsWashed + 1) % 6 === 0;
+    var goldChance = isVip ? 0.28 : 0.12;   // 每个部位出现金泥块的概率（4 个部位 → 平均约 0.5 块 / 贵客约 1.1 块）
     var defs = WASH.STAGES[veh.id];
     var stages = [];
     for (var i = 0; i < defs.length; i++) {
       var def = defs[i];
-      var blocks = WASH.makeBlocks(def.area, def.count);
+      var blocks = WASH.makeBlocks(def.area, def.count, goldChance);
       var mud = WASH.makeMudLayer(veh, blocks);
       var st = { def: def, name: def.name, blocks: blocks, mud: mud };
       initStageStats(st);
@@ -314,8 +317,12 @@
       veh: veh, stages: stages,
       x: CFG.CAR_X + 660, y: CFG.FLOOR_Y,
       clean: 0, settled: false, perfect: false,
-      gain: 0, bonus: 0
+      gain: 0, bonus: 0, vip: isVip
     };
+    if (isVip) {
+      SFX.vip();
+      G.pops.push({ x: 375, y: 450, vy: -38, life: 1.5, max: 1.5, text: '★ 贵客包场 · 收益 ×3', size: 42, color: '#ffbe2e' });
+    }
     G.state = 'enter'; G.stateT = 0;
     G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
     G.cam = fullView(); G.camAnim = null;
@@ -392,12 +399,14 @@
 
   function onBlockCleared(car, st, b) {
     var amount = car.veh.B * 0.5 / car.veh.m * singleMult() * gMult();
+    if (b.gold) amount *= 4;                 // 金泥块：单块收益 ×4
+    if (car.vip) amount *= 3;                // 贵客包场：整车收益 ×3
     G.money += amount; G.cum += amount;
     var sp = toScreen(car.x + b.x, car.y + b.y - 12);
     G.pops.push({
       x: Math.max(70, Math.min(W - 70, sp.x)), y: Math.max(CFG.HUD_H + 80, Math.min(CFG.PANEL_Y - 40, sp.y)),
-      vy: -95, life: 0.95, max: 0.95,
-      text: '+¥' + fmtAmt(amount), size: 32, color: T.yellow
+      vy: -95, life: b.gold ? 1.15 : 0.95, max: b.gold ? 1.15 : 0.95,
+      text: (b.gold ? '金泥 +¥' : '+¥') + fmtAmt(amount), size: b.gold ? 40 : 32, color: b.gold ? '#ffcf3f' : T.yellow
     });
     // 泥点飞溅（世界坐标）
     for (var i = 0; i < 12; i++) {
@@ -410,7 +419,21 @@
         c: ['#8c6239', '#a3744a', '#6f4a28', '#b98a5a'][i % 4]
       });
     }
-    SFX.coin();
+    if (b.gold) {
+      for (var gi = 0; gi < 10; gi++) {
+        var ga = Math.random() * Math.PI * 2, gs = 110 + Math.random() * 200;
+        G.parts.push({
+          x: car.x + b.x, y: car.y + b.y,
+          vx: Math.cos(ga) * gs, vy: Math.sin(ga) * gs - 100,
+          life: 0.55 + Math.random() * 0.25, max: 0.8,
+          r: 6 + Math.random() * 4, star: true,
+          c: gi % 2 ? '#ffe066' : '#fffbe0'
+        });
+      }
+      SFX.gold();
+    } else {
+      SFX.coin();
+    }
     checkChapter();
     saveGame();
   }
@@ -439,8 +462,9 @@
     var car = G.car;
     if (!car || car.settled) return;
     var g = gMult(), B = car.veh.B;
-    var remain = B * 0.5 * settleMult() * g;
-    var bonus = perfect ? B * 0.30 * waxMult() * g : 0;
+    var vipM = car.vip ? 3 : 1;
+    var remain = B * 0.5 * settleMult() * g * vipM;
+    var bonus = perfect ? B * 0.30 * waxMult() * g * vipM : 0;
     var gain = remain + bonus;
     G.money += gain; G.cum += gain;
     car.settled = true; car.perfect = perfect;
@@ -1338,8 +1362,23 @@
       ctx.font = 'bold 58px ' + FONT; ctx.fillStyle = T.red;
       ctx.fillText('+¥' + fmtAmt(car.gain), 0, 8);
       ctx.font = 'bold 21px ' + FONT; ctx.fillStyle = T.ink2;
-      if (car.perfect) ctx.fillText('含完美奖励 +¥' + fmtAmt(car.bonus), 0, 68);
-      else ctx.fillText('清洁度 ' + Math.round(car.clean * 100) + '% · 擦到 100% 可拿完美奖励', 0, 68);
+      var subTxt = car.perfect ? '含完美奖励 +¥' + fmtAmt(car.bonus) : '清洁度 ' + Math.round(car.clean * 100) + '% · 擦到 100% 可拿完美奖励';
+      if (car.vip) subTxt = '★ 贵客 ×3 · ' + subTxt;
+      ctx.fillText(subTxt, 0, 68);
+      ctx.restore();
+      ctx.textBaseline = 'alphabetic';
+    }
+
+    // 贵客包场提示牌（本车收益 ×3）
+    if (G.car && G.car.vip && !G.car.settled && (G.state === 'wash' || G.state === 'enter' || G.state === 'leave') && !G.chapterDone) {
+      var pulseV = 1 + 0.02 * Math.sin(G.time * 5);
+      ctx.save();
+      ctx.translate(22 + 150, 196 + 25); ctx.scale(pulseV, pulseV); ctx.translate(-(22 + 150), -(196 + 25));
+      T.box(ctx, 24, 202, 300, 50, 22, 'rgba(53,35,26,0.22)', { lw: 0 });
+      T.box(ctx, 22, 196, 300, 50, 22, '#ffd25a', { lw: 5 });
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#5a3a12'; ctx.font = 'bold 24px ' + FONT;
+      ctx.fillText('★ 贵客包场 · 收益 ×3', 172, 222);
       ctx.restore();
       ctx.textBaseline = 'alphabetic';
     }
@@ -1566,6 +1605,7 @@
     panelTabs: panelTabs, curTab: curTab, tabRect: tabRect, cardRect: cardRect,
     panelTop: panelTop, panelToggleRect: panelToggleRect, togglePanel: togglePanel,
     autoRate: autoRate, waxMult: waxMult, gMult: gMult, upgradeCost: upgradeCost, curChapter: curChapter,
+    singleMult: singleMult, settleMult: settleMult,
     carGap: carGap, upgradeMaxed: upgradeMaxed, applyNextChapter: applyNextChapter,
     storeTip: storeTip, storeWax: storeWax, storeHeavyW: storeHeavyW, spawnCar: spawnCar, pickWeighted: pickWeighted,
     saveGame: saveGame, loadGame: loadGame, resetGame: resetGame, resetBtnRect: resetBtnRect, SAVE_KEY: SAVE_KEY, restored: function () { return _restored; }

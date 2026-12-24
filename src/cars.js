@@ -400,8 +400,8 @@ window.WASH = window.WASH || {};
 
   /* ================= 泥渍 ================= */
 
-  // 在指定区域内撒 count 个泥块（尽量互不重叠）
-  W.makeBlocks = function (area, count) {
+  // 在指定区域内撒 count 个泥块（尽量互不重叠）；goldChance = 该部位出现「金泥块」的概率（擦掉 ×4 收益）
+  W.makeBlocks = function (area, count, goldChance) {
     var blocks = [];
     var guard = 0;
     while (blocks.length < count && guard < 900) {
@@ -415,6 +415,9 @@ window.WASH = window.WASH || {};
         if (Math.hypot(b.x - x, b.y - y) < (b.r + r) * 0.82) { ok = false; break; }
       }
       if (ok || guard > 600) blocks.push({ x: x, y: y, r: r, hp: 1, max: 1, paid: false });
+    }
+    if (goldChance && blocks.length && Math.random() < goldChance) {
+      blocks[Math.floor(Math.random() * blocks.length)].gold = true;
     }
     return blocks;
   };
@@ -433,9 +436,11 @@ window.WASH = window.WASH || {};
     var c = document.createElement('canvas');
     c.width = cw; c.height = ch;
     var m = c.getContext('2d');
-    var pal = ['#8c6239', '#a3744a', '#6f4a28', '#b98a5a', '#5f3f22'];
+    var mudPal = ['#8c6239', '#a3744a', '#6f4a28', '#b98a5a', '#5f3f22'];
+    var goldPal = ['#ffd54a', '#ffbf2e', '#ffe98a', '#f5a623', '#e08a1a'];
     for (var i = 0; i < blocks.length; i++) {
       var b = blocks[i];
+      var pal = b.gold ? goldPal : mudPal;
       var cx = b.x + ox, cy = b.y + oy;
       // 预生成泥团们的位置
       var pts = [];
@@ -463,8 +468,20 @@ window.WASH = window.WASH || {};
       m.fillStyle = pal[1];
       m.beginPath(); m.arc(cx - b.r * 0.05, cy - b.r * 0.05, b.r * 0.5, 0, Math.PI * 2); m.fill();
       // 3) 高光
-      m.fillStyle = 'rgba(255,238,205,0.55)';
+      m.fillStyle = b.gold ? 'rgba(255,255,230,0.85)' : 'rgba(255,238,205,0.55)';
       m.beginPath(); m.ellipse(cx - b.r * 0.3, cy - b.r * 0.32, b.r * 0.26, b.r * 0.15, -0.5, 0, Math.PI * 2); m.fill();
+      // 3.5) 金泥块：加一圈闪光小星点
+      if (b.gold) {
+        m.fillStyle = '#fffbe0';
+        for (var s2 = 0; s2 < 5; s2++) {
+          var a3 = s2 / 5 * Math.PI * 2 + 0.4, d3 = b.r * 0.85;
+          var sx = cx + Math.cos(a3) * d3, sy = cy + Math.sin(a3) * d3 * 0.85;
+          m.beginPath();
+          m.moveTo(sx, sy - 4.5); m.lineTo(sx + 1.4, sy - 1.4); m.lineTo(sx + 4.5, sy); m.lineTo(sx + 1.4, sy + 1.4);
+          m.lineTo(sx, sy + 4.5); m.lineTo(sx - 1.4, sy + 1.4); m.lineTo(sx - 4.5, sy); m.lineTo(sx - 1.4, sy - 1.4);
+          m.closePath(); m.fill();
+        }
+      }
       // 4) 溅出来的小泥点（墨边 + 泥色）
       for (var s = 0; s < 6; s++) {
         var a2 = rand(i * 17 + s * 5) * Math.PI * 2;

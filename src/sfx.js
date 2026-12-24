@@ -34,6 +34,10 @@ window.WASH = window.WASH || {};
   W.SFX = {
     ensure: ensure,
     coin: function () { tone(980, 1480, 0.09, 'sine', 0.06); },
+    // 金泥块：清脆闪亮的三连音
+    gold: function () { tone(1320, 1760, 0.08, 'triangle', 0.07); tone(1760, 2200, 0.1, 'triangle', 0.06, 0.07); tone(2200, 2640, 0.14, 'sine', 0.05, 0.15); },
+    // 贵客包场：小号角
+    vip: function () { tone(523, 523, 0.1, 'triangle', 0.07); tone(659, 659, 0.1, 'triangle', 0.07, 0.1); tone(784, 1046, 0.26, 'triangle', 0.08, 0.2); },
     buy: function () { tone(520, 780, 0.12, 'triangle', 0.08); tone(780, 1040, 0.14, 'triangle', 0.06, 0.08); },
     deny: function () { tone(220, 160, 0.12, 'square', 0.04); },
     settle: function (perfect) {
