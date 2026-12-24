@@ -81,14 +81,19 @@ window.WASH = window.WASH || {};
     var _im = _regLazy(_k, new Image(), CAR3D[_k].img);
     CAR3D[_k].image = _im;
   }
-  /* 四段洗车机位（front/side/top/back）：固定取景框 1650×1250 px=2.5，与 q34 同义：锚点 = 车底中心（原点）在图像中的像素坐标
-     数值直接取自 meta.json 的 front/side/top/back（ax=825 恒为画面横向中心，drawCar 会再除以 px） */
+  /* 四段洗车机位（front/side/top/back）：固定取景框 **3300×2500 px=5（2× 高清重渲染）**，与 q34 同义：锚点 = 车底中心（原点）在图像中的像素坐标
+     数值直接取自 meta.json 的 front/side/top/back 两倍版（ax=1650 恒为画面横向中心，drawCar 会再除以 px）
+     污渍贴图仍是半分辨率（825×625），不受影响，见下方 dirt 元数据 */
   var STAGE_VIEW_DEF = {
-    front: { key: 'front', iw: 1650, ih: 1250, px: 2.5, ax: 825, ay: 809.1 },
-    side:  { key: 'side',  iw: 1650, ih: 1250, px: 2.5, ax: 825, ay: 811.5 },
-    top:   { key: 'top',   iw: 1650, ih: 1250, px: 2.5, ax: 825, ay: 745.5 },
-    back:  { key: 'back',  iw: 1650, ih: 1250, px: 2.5, ax: 825, ay: 809.7 }
+    front: { key: 'front', iw: 3300, ih: 2500, px: 5, ax: 1650, ay: 1618.1 },
+    side:  { key: 'side',  iw: 3300, ih: 2500, px: 5, ax: 1650, ay: 1622.9 },
+    top:   { key: 'top',   iw: 3300, ih: 2500, px: 5, ax: 1650, ay: 1491.0 },
+    back:  { key: 'back',  iw: 3300, ih: 2500, px: 5, ax: 1650, ay: 1619.3 }
   };
+  W.STAGE_VIEW_DEF = STAGE_VIEW_DEF;   // 固定取景框（完整 3300×2500 坐标系），污渍层绘制时按它定位
+  // 每车四段机位裁剪掉透明留白后的实际贴图元数据（2× 预渲染 → 裁到车身 bbox → WebP）
+  var STAGE_VIEW_META = {"sedanA":{"front":{"w":1964,"h":1200,"ax":973,"ay":1051.1},"side":{"w":2143,"h":1098,"ax":976,"ay":1028.9},"top":{"w":2155,"h":1304,"ax":1021,"ay":871.0},"back":{"w":2020,"h":1118,"ax":1028,"ay":976.3}},"sedanB":{"front":{"w":1843,"h":1139,"ax":889,"ay":1007.1},"side":{"w":2014,"h":1065,"ax":896,"ay":1000.9},"top":{"w":2009,"h":1239,"ax":922,"ay":855.0},"back":{"w":1891,"h":1134,"ax":988,"ay":996.3}},"sedanC":{"front":{"w":1952,"h":923,"ax":979,"ay":772.1},"side":{"w":2098,"h":809,"ax":955,"ay":739.9},"top":{"w":2120,"h":1238,"ax":1009,"ay":801.0},"back":{"w":2000,"h":873,"ax":1007,"ay":733.3}},"scooter":{"front":{"w":1226,"h":1075,"ax":525,"ay":996.1},"side":{"w":1406,"h":1099,"ax":580,"ay":1049.9},"top":{"w":1377,"h":944,"ax":575,"ay":720.0},"back":{"w":1265,"h":1188,"ax":729,"ay":1084.3}},"tricycle":{"front":{"w":1440,"h":1057,"ax":589,"ay":967.1},"side":{"w":1656,"h":1091,"ax":660,"ay":1029.9},"top":{"w":1619,"h":1138,"ax":650,"ay":848.0},"back":{"w":1484,"h":1195,"ax":880,"ay":1071.3}},"van":{"front":{"w":1967,"h":1278,"ax":931,"ay":1138.1},"side":{"w":2117,"h":1182,"ax":901,"ay":1113.9},"top":{"w":2139,"h":1379,"ax":957,"ay":961.0},"back":{"w":2018,"h":1250,"ax":1073,"ay":1102.3}},"suv":{"front":{"w":2032,"h":1309,"ax":987,"ay":1168.1},"side":{"w":2204,"h":1199,"ax":976,"ay":1130.9},"top":{"w":2221,"h":1382,"ax":1027,"ay":948.0},"back":{"w":2088,"h":1271,"ax":1083,"ay":1122.3}},"sport":{"front":{"w":1975,"h":995,"ax":979,"ay":844.1},"side":{"w":2122,"h":830,"ax":955,"ay":760.9},"top":{"w":2144,"h":1327,"ax":1009,"ay":890.0},"back":{"w":2025,"h":876,"ax":1032,"ay":733.3}},"bus":{"front":{"w":2346,"h":1416,"ax":1145,"ay":1259.1},"side":{"w":2494,"h":1317,"ax":1086,"ay":1240.9},"top":{"w":2517,"h":1648,"ax":1146,"ay":1174.0},"back":{"w":2393,"h":1386,"ax":1244,"ay":1217.3}},"truck":{"front":{"w":2326,"h":1407,"ax":1099,"ay":1255.1},"side":{"w":2521,"h":1274,"ax":1091,"ay":1196.9},"top":{"w":2538,"h":1680,"ax":1143,"ay":1220.0},"back":{"w":2378,"h":1396,"ax":1266,"ay":1224.3}},"mixer":{"front":{"w":2288,"h":1363,"ax":1026,"ay":1217.1},"side":{"w":2480,"h":1233,"ax":1001,"ay":1154.9},"top":{"w":2497,"h":1554,"ax":1055,"ay":1104.0},"back":{"w":2341,"h":1390,"ax":1308,"ay":1213.3}},"rv":{"front":{"w":2483,"h":1432,"ax":1200,"ay":1271.1},"side":{"w":2639,"h":1309,"ax":1136,"ay":1229.9},"top":{"w":2660,"h":1715,"ax":1194,"ay":1219.0},"back":{"w":2530,"h":1425,"ax":1329,"ay":1246.3}},"firetruck":{"front":{"w":2470,"h":1478,"ax":1206,"ay":1315.1},"side":{"w":2635,"h":1427,"ax":1156,"ay":1347.9},"top":{"w":2656,"h":1660,"ax":1213,"ay":1170.0},"back":{"w":2515,"h":1523,"ax":1309,"ay":1346.3}}};
+  W.STAGE_VIEW_META = STAGE_VIEW_META;
   W.STAGE_VIEW_KEYS = ['front', 'side', 'top', 'back'];
   for (var _k2 in CAR3D) {
     if (!CAR3D.hasOwnProperty(_k2)) continue;
@@ -98,8 +103,8 @@ window.WASH = window.WASH || {};
       var _vf = STAGE_VIEW_DEF[_vk];
       var _vurl = _assetUrl(_k2, _vk);
       var _vi = _regLazy(_k2, new Image(), _vurl);
-      var _vm = WASH.EMBED_META && WASH.EMBED_META[_k2 + '_' + _vk] || _vf;
-      _views[_vk] = { key: _vk, img: _vurl, image: _vi, iw: _vm.w !== undefined ? _vm.w : _vm.iw, ih: _vm.h !== undefined ? _vm.h : _vm.ih, px: _vm.px, ax: _vm.ax, ay: _vm.ay };
+      var _vm = (STAGE_VIEW_META[_k2] && STAGE_VIEW_META[_k2][_vk]) || (WASH.EMBED_META && WASH.EMBED_META[_k2 + '_' + _vk]) || _vf;
+      _views[_vk] = { key: _vk, img: _vurl, image: _vi, iw: _vm.w !== undefined ? _vm.w : _vm.iw, ih: _vm.h !== undefined ? _vm.h : _vm.ih, px: _vm.px || 5, ax: _vm.ax, ay: _vm.ay };
     }
     CAR3D[_k2].views = _views;
   }
@@ -117,8 +122,10 @@ window.WASH = window.WASH || {};
         _dw = Math.max(2, Math.round(_c3.iw / 2)); _dh = Math.max(2, Math.round(_c3.ih / 2));
         _dax = _c3.ax; _day = _c3.ay;
       } else {
-        var _vv = _c3.views[_vk3];
-        _dw = 825; _dh = 625; _dax = _vv.ax; _day = _vv.ay;
+        // 污渍贴图维持半分辨率 825×625：锚点按「污渍宽 / 机位宽」比例从当前机位元数据换算（新机位 3300 → /4；旧机位 1650 → /2）
+        // 仍按固定取景框坐标换算（污渍贴图未重烘焙）：ax=1650→412.5，ay=全幅锚点/4
+        _dw = 825; _dh = 625;
+        _dax = 412.5; _day = STAGE_VIEW_DEF[_vk3].ay * (825 / 3300);
       }
       var _durl = _assetUrl(_kd, _vk3 + '_dirt');
       var _dim = _regLazy(_kd, new Image(), _durl);

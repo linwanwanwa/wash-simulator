@@ -1102,7 +1102,9 @@
       // 部位特写：只画当前部位的污渍贴图（与该机位车身图同框对齐），已洗净的部位不再显示
       var st = car.stages[G.stage];
       if (st && st.mud && !st.wiped && (!G._viewFade || fadeP <= 0.45)) {
-        var svx = -showView.ax / showView.px * s, svy = -showView.ay / showView.px * s, svw = showView.iw / showView.px * s, svh = showView.ih / showView.px * s;
+        // 污渍贴图按固定取景框（未裁剪的 3300×2500 坐标系）定位，与裁剪后的车身贴图共用同一个车底原点
+        var vf = (WASH.STAGE_VIEW_DEF && WASH.STAGE_VIEW_DEF[wantKey]) || showView;
+        var svx = -vf.ax / vf.px * s, svy = -vf.ay / vf.px * s, svw = vf.iw / vf.px * s, svh = vf.ih / vf.px * s;
         ctx.drawImage(st.mud.canvas, svx, svy, svw, svh);
         // 进度 ≥85%（当前部位，或最后一段时整车 ≥85%）→ 把剩余污渍染成黄色闪烁高亮，方便找漏掉的边角
         var hiZone = st.clean >= 0.85 || (G.stage === car.stages.length - 1 && car.clean >= 0.85);
