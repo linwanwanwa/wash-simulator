@@ -430,12 +430,14 @@
     if (!car || car.dirtReady) return true;
     var id = car.veh.id, keys = WASH.STAGE_VIEW_KEYS;
     if (!WASH.IS_DIRT_READY(id) && !force) return false;
+    // 等 4 张机位车身图也加载完，才能用车身轮廓给污渍做蒙版（兜底空白层不等）
+    if (!force && WASH.IS_SIL_READY && !WASH.IS_SIL_READY(id)) return false;
     for (var i = 0; i < car.stages.length && i < keys.length; i++) {
       var st = car.stages[i];
       if (st.mud) continue;
       st.mud = force ? WASH.createBlankDirt(id, keys[i]) : WASH.createDirt(id, keys[i]);
       if (!st.mud) return false;
-      if (!force) { WASH.maskStageDirt(st.mud, i); WASH.spreadBlocksOnDirt(st.mud, st.blocks); }
+      if (!force) { WASH.maskStageDirt(st.mud, i, id); WASH.spreadBlocksOnDirt(st.mud, st.blocks); }
       WASH.paintGoldDirt(st.mud, st.blocks);
       initStageStats(st);
     }
@@ -826,12 +828,13 @@
     var x0 = W - 24 - total;
     return { x: x0 + i * (tw + gap), y: 896, w: tw, h: th };
   }
-  // 技能卡片：3 列（手艺 / 机械 / 经营）× 4 行，共 12 个
+  // 技能卡片：3 列（手艺 / 机械 / 经营）× 4 行，共 12 个（M7.3 略压高度，底部留出「洗点重分配」按钮）
   function skillRect(i) {
-    var px = 24, py = 944, gap = 8, cw = (W - px * 2 - gap * 2) / 3, chh = 88;
+    var px = 24, py = 940, gap = 8, cw = (W - px * 2 - gap * 2) / 3, chh = 80;
     var col = Math.floor(i / 4), row = i % 4;
     return { x: px + col * (cw + gap), y: py + row * (chh + gap), w: cw, h: chh };
   }
+  function respecRect() { return { x: 215, y: 1284, w: 320, h: 36 }; }
   function rebirthRect() { return { x: 528, y: 196, w: 200, h: 60 }; }
   function rebirthConfirmRect() { return { x: 398, y: 672, w: 272, h: 72 }; }
   function rebirthCancelRect() { return { x: 80, y: 672, w: 272, h: 72 }; }
@@ -1636,24 +1639,54 @@
         T.rr(ctx, x + 5, y + 5, w - 10, h - 10, 12); ctx.stroke(); ctx.restore();
       }
       // 图标
-      T.disc(ctx, x + 28, y + 30, 18, s.color, 3.5);
-      ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 19px ' + FONT;
+      T.disc(ctx, x + 27, y + 27, 17, s.color, 3.5);
+      ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 18px ' + FONT;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(s.glyph, x + 28, y + 31);
+      ctx.fillText(s.glyph, x + 27, y + 28);
       // 名称 + 等级
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = T.ink; ctx.font = 'bold 20px ' + FONT;
-      ctx.fillText(s.name, x + 52, y + 37);
+      ctx.fillStyle = T.ink; ctx.font = 'bold 19px ' + FONT;
+      ctx.fillText(s.name, x + 50, y + 33);
       ctx.textAlign = 'right'; ctx.fillStyle = maxed ? '#b8860b' : T.ink2; ctx.font = 'bold 16px ' + FONT;
-      ctx.fillText(lv + '/' + s.max, x + w - 12, y + 35);
+      ctx.fillText(lv + '/' + s.max, x + w - 12, y + 32);
       // 效果
-      ctx.textAlign = 'left'; ctx.fillStyle = T.ink2; ctx.font = '12.5px ' + FONT;
-      ctx.fillText(s.effect, x + 12, y + 62);
+      ctx.textAlign = 'left'; ctx.fillStyle = T.ink2; ctx.font = '12px ' + FONT;
+      ctx.fillText(s.effect, x + 12, y + 55);
       // 消耗 / 状态
       ctx.textAlign = 'right'; ctx.font = 'bold 15px ' + FONT;
       ctx.fillStyle = maxed ? '#b8860b' : (can ? T.green : T.ink2);
-      ctx.fillText(maxed ? '已满级' : (skillCost(s) + '点'), x + w - 12, y + 82);
+      ctx.fillText(maxed ? '已满级' : (skillCost(s) + '点'), x + w - 12, y + 73);
     }
+  }
+
+  // M7.3：洗点重分配 —— 返还全部已花费技能点（各技能清零）
+  function respecSpent() {
+    var list = CFG.skills || [], n = 0;
+    for (var i = 0; i < list.length; i++) n += (G.skills[list[i].id] || 0) * skillCost(list[i]);
+    return n;
+  }
+  function tryRespec() {
+    var spent = respecSpent();
+    if (spent <= 0) {
+      G.pops.push({ x: 375, y: 905, vy: -55, life: 0.85, max: 0.85, text: '还没有加过技能点', size: 26, color: '#ffd25a' });
+      SFX.deny(); return;
+    }
+    var list = CFG.skills || [];
+    for (var i = 0; i < list.length; i++) G.skills[list[i].id] = 0;
+    G.sp += spent;
+    G.cards = {};
+    saveGame(); SFX.buy();
+    G.pops.push({ x: 375, y: 905, vy: -55, life: 1.0, max: 1.0, text: '已洗点 · 返还 ' + spent + ' 点技能点', size: 27, color: '#9be7b4' });
+  }
+  function drawRespecBtn() {
+    var spent = respecSpent(), r = respecRect();
+    T.box(ctx, r.x + 2, r.y + 3, r.w, r.h, 13, 'rgba(53,35,26,0.16)', { lw: 0 });
+    T.box(ctx, r.x, r.y, r.w, r.h, 13, spent > 0 ? '#ffe3a6' : '#ecd3aa', { lw: 4 });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = spent > 0 ? T.ink : T.ink2; ctx.font = 'bold 19px ' + FONT;
+    ctx.fillText(spent > 0 ? ('洗点重分配  ·  返还 ' + spent + ' 点') : '洗点重分配（暂无可返还技能点）', r.x + r.w / 2, r.y + r.h / 2 + 1);
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
   }
 
   // 连锁加盟按钮（进入第 4 章后出现在右上换店按钮旁）
@@ -1805,6 +1838,7 @@
       var tab = tabs[cur];
       if (tab.skill) {
         drawSkillGrid();
+        drawRespecBtn();
       } else {
         for (var i = 0; i < tab.ids.length; i++) {
           var u = upgradeById(tab.ids[i]);
@@ -2058,6 +2092,7 @@
       }
       var tab = curTab();
       if (tab.skill) {
+        if (pointIn(p, respecRect())) { tryRespec(); return; }
         var slist = CFG.skills || [];
         for (var si = 0; si < slist.length; si++) {
           if (pointIn(p, skillRect(si))) { tryBuySkill(slist[si]); return; }
@@ -2178,7 +2213,8 @@
     tryBuySkill: tryBuySkill, doRebirth: doRebirth, skillRect: skillRect, rebirthRect: rebirthRect,
     rebirthConfirmRect: rebirthConfirmRect, rebirthCancelRect: rebirthCancelRect, vehNo: vehNo,
     curTool: curTool, toolById: toolById, toolRect: toolRect, tapTool: tapTool, toolEff: toolEff,
-    stageDirtType: stageDirtType, ensureCarDirt: ensureCarDirt, toolUnlocked: toolUnlocked
+    stageDirtType: stageDirtType, ensureCarDirt: ensureCarDirt, toolUnlocked: toolUnlocked,
+    respecSpent: respecSpent, tryRespec: tryRespec, respecRect: respecRect
   };
 
   var last = 0;

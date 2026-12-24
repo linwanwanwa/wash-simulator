@@ -184,11 +184,12 @@ window.WASH = window.WASH || {};
   };
   // 把整张污渍贴图裁到该部位机位里对应的作业区域（按车身在画面中的实际包围盒取比例，四段各自适配）
   // stageIdx: 0 前盖（画面中左·下）/ 1 侧面（中部）/ 2 车顶（上部）/ 3 车尾（右·下）
+  // M7.3：区域放大 + 轮廓蒙版 —— 每段脏「车身的一片」（贴着车身轮廓），段内边界不规则柔边，不再是一个悬空椭圆团
   var DIRT_REGION = [
-    [0.16, 0.62, 0.40, 0.96],
-    [0.20, 0.80, 0.30, 0.96],
-    [0.14, 0.86, 0.04, 0.54],
-    [0.40, 0.84, 0.34, 0.96]
+    [0.00, 0.57, 0.20, 1.00],   // 前盖板：车头/前盖/前轮一带（到车身约 57% 处）
+    [0.05, 0.92, 0.32, 1.00],   // 侧面：车身中下段一整条
+    [0.06, 0.92, 0.00, 0.60],   // 上面：车顶/尾箱顶
+    [0.43, 1.00, 0.20, 1.00]    // 车尾：后半截（车尾 43%~100%）
   ];
   // 求某部位在污渍贴图上的作业矩形 {x0,y0,x1,y1}（贴图坐标）
   W.dirtRegionRect = function (mud, stageIdx) {
@@ -214,7 +215,44 @@ window.WASH = window.WASH || {};
       y0: Math.max(0, cy0 + fr[2] * bh), y1: Math.min(H0, cy0 + fr[3] * bh)
     };
   };
-  W.maskStageDirt = function (mud, stageIdx) {
+  // ===== 车身轮廓蒙版（M7.3）：把四段机位贴图的 alpha 轮廓映射到 825×625 的污渍贴图坐标系，用来把污渍裁到车身轮廓内 =====
+  var _silCache = {};
+  function _silKey(id, viewKey) { return id + '_' + viewKey; }
+  // 需要该车的 4 张机位图都已加载完（ensureCarDirt 会先等它，再建污渍层）
+  W.IS_SIL_READY = function (id) {
+    var c3 = CAR3D[id];
+    if (!c3 || !c3.views) return false;
+    for (var i = 0; i < W.STAGE_VIEW_KEYS.length; i++) {
+      var v = c3.views[W.STAGE_VIEW_KEYS[i]];
+      if (!v || !(v.image && v.image.complete && v.image.naturalWidth)) return false;
+    }
+    return true;
+  };
+  function _getSilhouette(id, viewKey) {
+    var key = _silKey(id, viewKey);
+    if (_silCache[key]) return _silCache[key];
+    var c3 = CAR3D[id], v = c3 && c3.views && c3.views[viewKey];
+    if (!v || !(v.image && v.image.complete && v.image.naturalWidth)) return null;
+    // 只保留当前这辆车的轮廓缓存，避免 13 车 × 4 张 × 2MB 累积占内存
+    for (var k in _silCache) if (_silCache.hasOwnProperty(k) && k.indexOf(id + '_') !== 0) delete _silCache[k];
+    var full = STAGE_VIEW_DEF[viewKey];
+    var offX = full.ax - v.ax, offY = full.ay - v.ay;             // 裁剪后的图相对完整取景框左上角的偏移（3300×2500 像素）
+    var cv = document.createElement('canvas');
+    cv.width = 825; cv.height = 625;
+    var cx = cv.getContext('2d');
+    cx.drawImage(v.image, offX / 4, offY / 4, v.iw / 4, v.ih / 4);   // 3300→825 即 1/4
+    var idat = cx.getImageData(0, 0, 825, 625), d = idat.data;
+    for (var i = 0, n = d.length; i < n; i += 4) {
+      var a = d[i + 3];
+      // 车身本体 alpha≈255；投影/柔光是低 alpha，阈值 60~150 做软过渡，保留描边抗锯齿
+      var m = a >= 150 ? 255 : (a <= 60 ? 0 : Math.round((a - 60) / 90 * 255));
+      d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = m;
+    }
+    cx.putImageData(idat, 0, 0);
+    _silCache[key] = cv;
+    return cv;
+  }
+  W.maskStageDirt = function (mud, stageIdx, carId) {
     var rect = W.dirtRegionRect(mud, stageIdx);
     if (!rect) return;
     var W0 = mud.canvas.width, H0 = mud.canvas.height;
@@ -227,20 +265,38 @@ window.WASH = window.WASH || {};
     var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rw = (x1 - x0) / 2, rh = (y1 - y0) / 2;
     tx.save();
     tx.fillStyle = '#fff';
-    tx.shadowColor = '#fff'; tx.shadowBlur = 24;
+    tx.shadowColor = '#fff'; tx.shadowBlur = 10;
     function ell(ex, ey, erx, ery, rot) {
       tx.beginPath(); tx.ellipse(ex, ey, erx, ery, rot, 0, Math.PI * 2); tx.fill();
     }
     var rw0 = x1 - x0, rh0 = y1 - y0;
-    ell(x0 + 0.50 * rw0, y0 + 0.52 * rh0, 0.44 * rw0, 0.46 * rh0, -0.18);
-    ell(x0 + 0.30 * rw0, y0 + 0.34 * rh0, 0.24 * rw0, 0.27 * rh0, 0.3);
-    ell(x0 + 0.72 * rw0, y0 + 0.68 * rh0, 0.25 * rw0, 0.28 * rh0, -0.4);
+    // 主体铺满整个作业区，再由外圈几团大小不一的泥团把段内边界打成不规则的「脏了一片」边缘
+    ell(x0 + 0.50 * rw0, y0 + 0.50 * rh0, 0.54 * rw0, 0.54 * rh0, 0);
+    var seed = stageIdx * 13 + 5;
+    for (var bi = 0; bi < 7; bi++) {
+      var ang = (bi / 7) * Math.PI * 2 + seed * 0.7;
+      var fx = 0.5 + Math.cos(ang) * (0.40 + 0.08 * Math.sin(seed + bi * 3.1));
+      var fy = 0.5 + Math.sin(ang) * (0.40 + 0.08 * Math.cos(seed + bi * 2.3));
+      ell(x0 + fx * rw0, y0 + fy * rh0, rw0 * (0.16 + 0.07 * Math.abs(Math.sin(seed + bi * 1.9))), rh0 * (0.16 + 0.07 * Math.abs(Math.cos(seed + bi * 1.3))), ang * 0.5);
+    }
     tx.restore();
     var m = mud.ctx;
     m.save();
     m.globalCompositeOperation = 'destination-in';
     m.drawImage(t, 0, 0);
     m.restore();
+    // 再用车身轮廓裁一次：污渍只留在车身上，边缘沿着车身轮廓走（而不是悬空的椭圆团）
+    if (carId) {
+      var sil = _getSilhouette(carId, mud.view);
+      if (sil) {
+        m.save();
+        m.globalCompositeOperation = 'destination-in';
+        m.drawImage(sil, 0, 0);
+        m.restore();
+        mud.silDone = true;
+      }
+    }
+    mud.ver = (mud.ver || 0) + 1;
   };
   // 把泥块重新均匀分布到实际裁好的污渍区域内（让分块计数 / 金块闪光位置与真实脏污对齐）
   W.spreadBlocksOnDirt = function (mud, blocks) {
