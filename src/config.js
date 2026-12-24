@@ -67,6 +67,28 @@ WASH.CFG = {
     { id: 'chain',  name: '连锁招牌', glyph: '链', color: '#8a5a2b', base: 150000, effect: '全局小费 +20%/级' }
   ],
 
+  // 老板等级：洗一辆车得「车型编号」点经验（三轮车 1 … 消防车 13），升到下一级需要 30 × 1.18^(L−1) 经验，每级 +1 技能点
+  boss: { xpBase: 30, xpPow: 1.18 },
+  // 技能树：三系 12 技能；tier = 每级消耗技能点（T1=1 / T2=2 / T3=3）
+  skills: [
+    { id: 'dexterity',  name: '巧手',       glyph: '巧', color: '#2f9bff', cat: '手艺', tier: 1, max: 5, effect: '手动擦除 +10%/级' },
+    { id: 'precision',  name: '稳准狠',     glyph: '准', color: '#e8a020', cat: '手艺', tier: 1, max: 5, effect: '完美奖励 +15%/级' },
+    { id: 'splash',     name: '擦除溅射',   glyph: '溅', color: '#39a8d8', cat: '手艺', tier: 2, max: 5, effect: '5%/级 概率连擦相邻 1 块' },
+    { id: 'master',     name: '洗车大师',   glyph: '师', color: '#c9483f', cat: '手艺', tier: 3, max: 3, effect: '手动擦除 +20%/级' },
+    { id: 'apprentice', name: '熟练学徒',   glyph: '徒', color: '#6fae3d', cat: '机械', tier: 1, max: 5, effect: '自动擦除 +10%/级' },
+    { id: 'brushcare',  name: '滚刷保养',   glyph: '刷', color: '#7a5cff', cat: '机械', tier: 2, max: 5, effect: '自动擦除 +15%/级' },
+    { id: 'convspeed',  name: '传送带提速', glyph: '带', color: '#2c8c7a', cat: '机械', tier: 2, max: 5, effect: '进出场时间 −10%/级' },
+    { id: 'unmanned',   name: '无人洗车房', glyph: '无', color: '#4a6fa5', cat: '机械', tier: 3, max: 3, effect: '自动擦除 +25%/级' },
+    { id: 'eloquence',  name: '好口才',     glyph: '口', color: '#d9564a', cat: '经营', tier: 1, max: 5, effect: '全局小费 +6%/级' },
+    { id: 'regulars',   name: '熟客',       glyph: '熟', color: '#b06bff', cat: '经营', tier: 1, max: 5, effect: '车辆经验 +15%/级' },
+    { id: 'thrift',     name: '精打细算',   glyph: '算', color: '#8a5a2b', cat: '经营', tier: 2, max: 5, effect: '升级成本 −4%/级' },
+    { id: 'goldsign',   name: '金字招牌',   glyph: '金', color: '#f2a93b', cat: '经营', tier: 3, max: 3, effect: '全局小费 +10%/级' }
+  ],
+  // 车型熟练度（跨周目保留）：同一车型累计清洗数达标后，该车型小费加成
+  mastery: [{ n: 10, m: 1.10 }, { n: 50, m: 1.25 }, { n: 100, m: 1.50 }],
+  // 连锁加盟（转生）：第 4 章开放（chapter 下标 ≥ 3）；每次 +1 品牌星，全局小费永久 ×2^星
+  rebirth: { unlockChapter: 3, starMult: 2 },
+
   // 手感参数
   BRUSH_R: 44,        // 水枪刷子"屏幕半径"（特写时屏幕大小恒定，换算到世界半径 = BRUSH_R / zoom）
   ERASE_RATE: 16,     // 擦除强度（每秒等效"完全擦除"次数，配合按压时间控制单块耗时）

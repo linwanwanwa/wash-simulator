@@ -59,6 +59,14 @@
     pointer: { down: false, x: 375, y: 700 },   // 屏幕（虚拟 750×1334）坐标
     cards: {},         // 卡片抖动计时
     shop: 0,           // 当前洗车房（多家分店）
+    // ===== 老板等级 / 技能树 / 熟练度 / 连锁加盟 =====
+    lv: 1,             // 老板等级
+    xp: 0,             // 当前级经验
+    sp: 0,             // 可用技能点
+    skills: { dexterity: 0, precision: 0, splash: 0, master: 0, apprentice: 0, brushcare: 0, convspeed: 0, unmanned: 0, eloquence: 0, regulars: 0, thrift: 0, goldsign: 0 },
+    stars: 0,          // 品牌星（连锁加盟次数）
+    vehCounts: {},     // 车型累计清洗数（熟练度，跨周目保留）
+    rebirthModal: false,
     shutter: { active: false, phase: 'close', t: 0, to: 0, kind: 'store' },
     // 分部位 / 相机
     cam: { x: 375, y: 520, z: 1 },
@@ -78,7 +86,8 @@
       var d = {
         v: 1, money: G.money, cum: G.cum, L: G.L, carsWashed: G.carsWashed,
         chapter: G.chapter, chapterBase: G.chapterBase, chapterDone: G.chapterDone,
-        shop: G.shop, t: Date.now()
+        shop: G.shop, lv: G.lv, xp: G.xp, sp: G.sp, skills: G.skills, stars: G.stars,
+        vehCounts: G.vehCounts, t: Date.now()
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(d));
       return true;
@@ -98,6 +107,12 @@
       G.chapterDone = !!d.chapterDone;
       if (typeof d.shop === 'number') G.shop = Math.max(0, Math.min(CFG.stores.length - 1, Math.floor(d.shop)));
       if (d.L) for (var k in G.L) if (G.L.hasOwnProperty(k) && typeof d.L[k] === 'number' && isFinite(d.L[k])) G.L[k] = Math.max(0, Math.floor(d.L[k]));
+      if (typeof d.lv === 'number' && isFinite(d.lv)) G.lv = Math.max(1, Math.floor(d.lv));
+      if (typeof d.xp === 'number' && isFinite(d.xp)) G.xp = Math.max(0, d.xp);
+      if (typeof d.sp === 'number' && isFinite(d.sp)) G.sp = Math.max(0, Math.floor(d.sp));
+      if (typeof d.stars === 'number' && isFinite(d.stars)) G.stars = Math.max(0, Math.floor(d.stars));
+      if (d.skills) for (var sk in G.skills) if (G.skills.hasOwnProperty(sk) && typeof d.skills[sk] === 'number' && isFinite(d.skills[sk])) G.skills[sk] = Math.max(0, Math.floor(d.skills[sk]));
+      if (d.vehCounts && typeof d.vehCounts === 'object') for (var vk in d.vehCounts) if (d.vehCounts.hasOwnProperty(vk) && typeof d.vehCounts[vk] === 'number' && isFinite(d.vehCounts[vk])) G.vehCounts[vk] = Math.max(0, Math.floor(d.vehCounts[vk]));
       return true;
     } catch (e) { return false; }
   }
@@ -106,6 +121,8 @@
     G.money = 0; G.cum = 0; G.carsWashed = 0;
     for (var k in G.L) if (G.L.hasOwnProperty(k)) G.L[k] = 0;
     G.chapter = 0; G.chapterBase = 0; G.chapterDone = false; G.bannerT = 0; G.openBannerT = 0; G.page = 0; G.shop = 0;
+    G.lv = 1; G.xp = 0; G.sp = 0; G.stars = 0; G.vehCounts = {}; G.rebirthModal = false;
+    for (var skr in G.skills) if (G.skills.hasOwnProperty(skr)) G.skills[skr] = 0;
     G.car = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
     G.cam = fullView(); G.camAnim = null; G.parts.length = 0; G.pops.length = 0; G.resetArm = 0;
     G.panelOpen = 1; G.panelTarget = 1;
@@ -172,6 +189,7 @@
     if (G.chapter >= 1) tabs.push({ label: '第2章 · 进阶', ids: ['pot', 'wax', 'auto', 'renov'] });
     if (G.chapter >= 2) tabs.push({ label: '第3章 · 车队', ids: ['brush', 'conv', 'member'] });
     if (G.chapter >= 3) tabs.push({ label: '第4章 · 贵客', ids: ['chain'] });
+    tabs.push({ label: '老板技能', skill: true, ids: [] });
     return tabs;
   }
   function curTab() { var t = panelTabs(); return t[Math.min(G.page, t.length - 1)]; }
@@ -181,17 +199,52 @@
   function storeTip() { return store().tip || 0; }
   function storeWax() { return store().wax || 0; }
   function storeHeavyW() { return store().heavyW || 1; }
-  function gMult() { return (1 + 0.08 * G.L.sign) * (1 + 0.12 * G.L.renov) * (1 + 0.15 * G.L.member) * (1 + 0.20 * G.L.chain) * (1 + storeTip()); }
+  // ===== 技能树辅助 =====
+  function skillById(id) {
+    var arr = CFG.skills || [];
+    for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i];
+    return null;
+  }
+  function skillLv(id) { return (G.skills && G.skills[id]) || 0; }
+  function skillCost(s) { return s.tier; }          // 每级消耗技能点：T1=1 / T2=2 / T3=3
+  function skillMaxed(s) { return skillLv(s.id) >= s.max; }
+  function starMult() { return Math.pow((CFG.rebirth && CFG.rebirth.starMult) || 2, G.stars || 0); }
+  function skillTipMult() { return (1 + 0.06 * skillLv('eloquence') + 0.10 * skillLv('goldsign')); }
+  function masteryMult(vehId) {
+    var n = (G.vehCounts && G.vehCounts[vehId]) || 0, arr = CFG.mastery || [], m = 1;
+    for (var i = 0; i < arr.length; i++) if (n >= arr[i].n) m = arr[i].m;
+    return m;
+  }
+  function gMult() { return (1 + 0.08 * G.L.sign) * (1 + 0.12 * G.L.renov) * (1 + 0.15 * G.L.member) * (1 + 0.20 * G.L.chain) * (1 + storeTip()) * skillTipMult() * starMult(); }
   function singleMult() { return 1 + 0.15 * G.L.sponge; }
   function settleMult() { return 1 + 0.15 * G.L.towel; }
-  function manualSpeed() { return 1.0 * (1 + 0.20 * G.L.gun); }
-  function waxMult() { return (1 + 0.20 * G.L.wax) * (1 + storeWax()); }
-  function autoRate() { return 0.5 * G.L.auto + 0.4 * G.L.pot + 2.5 * G.L.brush; }   // 自动擦除（块/秒），滚刷 +2.5/级
+  function manualSpeed() { return 1.0 * (1 + 0.20 * G.L.gun) * (1 + 0.10 * skillLv('dexterity') + 0.20 * skillLv('master')); }
+  function waxMult() { return (1 + 0.20 * G.L.wax) * (1 + storeWax()) * (1 + 0.15 * skillLv('precision')); }
+  function autoRate() { return (0.5 * G.L.auto + 0.4 * G.L.pot + 2.5 * G.L.brush) * (1 + 0.10 * skillLv('apprentice') + 0.15 * skillLv('brushcare') + 0.25 * skillLv('unmanned')); }   // 自动擦除（块/秒），滚刷 +2.5/级
   // 传送带：每级减少来车间隔 0.08 秒，最多 23 级，最低 0.20 秒
   function carGap() { return Math.max(0.20, CFG.CAR_GAP - 0.08 * Math.min(23, G.L.conv)); }
+  function enterTime() { return CFG.ENTER_T * Math.max(0.3, 1 - 0.10 * skillLv('convspeed')); }
+  function leaveTime() { return CFG.LEAVE_T * Math.max(0.3, 1 - 0.10 * skillLv('convspeed')); }
   function upgradeLevel(u) { return u.max ? Math.min(u.max, G.L[u.id]) : G.L[u.id]; }
-  function upgradeCost(u) { return Math.round(u.base * Math.pow(2, upgradeLevel(u))); }
+  function upgradeCost(u) { return Math.round(u.base * Math.pow(2, upgradeLevel(u)) * Math.max(0.5, 1 - 0.04 * skillLv('thrift'))); }
   function upgradeMaxed(u) { return !!u.max && G.L[u.id] >= u.max; }
+  // ===== 老板等级 =====
+  function xpNeed(lv) { var b = CFG.boss || { xpBase: 30, xpPow: 1.18 }; return Math.round(b.xpBase * Math.pow(b.xpPow, Math.max(0, lv - 1))); }
+  function vehNo(veh) {
+    for (var i = 0; i < CFG.vehicles.length; i++) if (CFG.vehicles[i].id === veh.id) return i + 1;
+    return 1;
+  }
+  function xpGainFor(veh) { return Math.max(1, Math.round(vehNo(veh) * (1 + 0.15 * skillLv('regulars')))); }
+  function addXp(n) {
+    G.xp += n;
+    var leveled = 0;
+    while (G.xp >= xpNeed(G.lv)) { G.xp -= xpNeed(G.lv); G.lv++; G.sp++; leveled++; }
+    if (leveled > 0) {
+      SFX.buy();
+      G.pops.push({ x: 375, y: 520, vy: -42, life: 1.6, max: 1.6, text: '老板升到 Lv.' + G.lv + ' · 技能点 +' + leveled, size: 38, color: '#ffd25a' });
+    }
+    return leveled;
+  }
   function fmtInt(n) { return Math.max(0, Math.floor(n)).toLocaleString('en-US'); }
   function fmtAmt(n) {
     if (n < 10) return (Math.round(n * 10) / 10).toFixed(1).replace(/\.0$/, '');
@@ -398,7 +451,8 @@
   }
 
   function onBlockCleared(car, st, b) {
-    var amount = car.veh.B * 0.5 / car.veh.m * singleMult() * gMult();
+    var mst = masteryMult(car.veh.id);
+    var amount = car.veh.B * 0.5 / car.veh.m * singleMult() * gMult() * mst;
     if (b.gold) amount *= 4;                 // 金泥块：单块收益 ×4
     if (car.vip) amount *= 3;                // 贵客包场：整车收益 ×3
     G.money += amount; G.cum += amount;
@@ -434,6 +488,21 @@
     } else {
       SFX.coin();
     }
+    // 技能「擦除溅射」：按概率连擦同部位相邻 1 块（金泥也会被顺带触发，不递归溅射）
+    if (!b._bounced && skillLv('splash') > 0 && Math.random() < 0.05 * skillLv('splash')) {
+      var cand = null, bestD = 1e18;
+      for (var bi = 0; bi < st.blocks.length; bi++) {
+        var ob = st.blocks[bi];
+        if (ob.paid) continue;
+        var dd = Math.hypot(ob.x - b.x, ob.y - b.y);
+        if (dd < bestD) { bestD = dd; cand = ob; }
+      }
+      if (cand) {
+        cand.paid = true; cand._bounced = true;
+        WASH.eraseMud(st.mud, cand.x, cand.y, cand.r * 1.7 + 18, 1);
+        onBlockCleared(car, st, cand);
+      }
+    }
     checkChapter();
     saveGame();
   }
@@ -463,13 +532,20 @@
     if (!car || car.settled) return;
     var g = gMult(), B = car.veh.B;
     var vipM = car.vip ? 3 : 1;
-    var remain = B * 0.5 * settleMult() * g * vipM;
-    var bonus = perfect ? B * 0.30 * waxMult() * g * vipM : 0;
+    var mst = masteryMult(car.veh.id);        // 车型熟练度加成
+    var remain = B * 0.5 * settleMult() * g * vipM * mst;
+    var bonus = perfect ? B * 0.30 * waxMult() * g * vipM * mst : 0;
     var gain = remain + bonus;
     G.money += gain; G.cum += gain;
     car.settled = true; car.perfect = perfect;
     car.gain = gain; car.bonus = bonus;
     G.carsWashed++;
+    // 车型熟练度计数（跨周目保留）
+    G.vehCounts[car.veh.id] = (G.vehCounts[car.veh.id] || 0) + 1;
+    // 老板经验（车型编号 × 熟客技能加成）
+    var xg = xpGainFor(car.veh);
+    car.xpGain = xg;
+    addXp(xg);
     G.state = 'settled'; G.stateT = 0;
     G.pointer.down = false;
     SFX.spray(false);
@@ -570,7 +646,7 @@
       updateCam(dt);
       if (G.state === 'enter') {
         G.stateT += dt;
-        var p = Math.min(1, G.stateT / CFG.ENTER_T);
+        var p = Math.min(1, G.stateT / enterTime());
         var e = 1 - Math.pow(1 - p, 3);
         G.car.x = CFG.CAR_X + 660 * (1 - e);
         if (p >= 1) {
@@ -618,7 +694,7 @@
         if (G.stateT >= CFG.SETTLE_HOLD) { G.state = 'leave'; G.stateT = 0; }
       } else if (G.state === 'leave') {
         G.stateT += dt;
-        var q = Math.min(1, G.stateT / CFG.LEAVE_T);
+        var q = Math.min(1, G.stateT / leaveTime());
         G.car.x = CFG.CAR_X + 720 * q * q;
         if (q >= 1) { G.car = null; G.state = 'gap'; G.stateT = 0; }
       } else if (G.state === 'gap') {
@@ -661,13 +737,22 @@
     var col = i % 2, row = Math.floor(i / 2);
     return { x: px + col * (cw + CARD_GAP), y: py + row * (chh + CARD_GAP), w: cw, h: chh };
   }
-  // 页签：<=3 个时宽 148；4 个及以上收窄到 120 给标题和收起按钮让位
+  // 页签：<=3 个时宽 148；4 个 120；5 个（含老板技能页）112
   function tabRect(i, n) {
-    var tw = n > 3 ? 120 : 148, th = 42, gap = n > 3 ? 6 : 8;
+    var tw = n >= 5 ? 112 : (n > 3 ? 120 : 148), th = 42, gap = n >= 5 ? 5 : (n > 3 ? 6 : 8);
     var total = n * tw + (n - 1) * gap;
     var x0 = W - 24 - total;
     return { x: x0 + i * (tw + gap), y: 896, w: tw, h: th };
   }
+  // 技能卡片：3 列（手艺 / 机械 / 经营）× 4 行，共 12 个
+  function skillRect(i) {
+    var px = 24, py = 944, gap = 8, cw = (W - px * 2 - gap * 2) / 3, chh = 88;
+    var col = Math.floor(i / 4), row = i % 4;
+    return { x: px + col * (cw + gap), y: py + row * (chh + gap), w: cw, h: chh };
+  }
+  function rebirthRect() { return { x: 528, y: 196, w: 200, h: 60 }; }
+  function rebirthConfirmRect() { return { x: 398, y: 672, w: 272, h: 72 }; }
+  function rebirthCancelRect() { return { x: 80, y: 672, w: 272, h: 72 }; }
   function settleButtonRect() { return { x: 375 - 150, y: 748, w: 300, h: 78 }; }
   function switchBtnRect() { return { x: 336, y: 196, w: 178, h: 60 }; }
   function resetBtnRect() { return { x: 372, y: 112, w: 112, h: 30 }; }
@@ -1209,8 +1294,32 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('¥', 48, 85);
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = T.red; ctx.font = 'bold 48px ' + FONT;
-    ctx.fillText(fmtInt(G.money), 78, 101);
+    var moneyStr = fmtInt(G.money);
+    ctx.fillStyle = T.red; ctx.font = 'bold ' + (moneyStr.length > 9 ? 30 : (moneyStr.length > 6 ? 38 : 48)) + 'px ' + FONT;
+    ctx.fillText(moneyStr, 78, 101);
+
+    // 老板等级 / 经验条 / 技能点角标 / 品牌星（居中，避开左右两列数字）
+    var bx = 252, by = 22, bw = 286, bh = 76;
+    T.box(ctx, bx, by, bw, bh, 18, T.card, { lw: 4.5 });
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = T.ink; ctx.font = 'bold 21px ' + FONT;
+    ctx.fillText('老板 Lv.' + G.lv, bx + 16, by + 25);
+    if (G.stars > 0) {
+      ctx.textAlign = 'right'; ctx.fillStyle = '#c9820c'; ctx.font = 'bold 18px ' + FONT;
+      ctx.fillText('★×' + G.stars, bx + bw - 14, by + 25);
+    }
+    T.box(ctx, bx + 16, by + 44, bw - 32, 14, 7, '#ecd3aa', { lw: 3 });
+    var xpPct = Math.max(0, Math.min(1, G.xp / xpNeed(G.lv)));
+    if (xpPct > 0.01) {
+      ctx.save(); T.rr(ctx, bx + 19, by + 47, Math.max(8, (bw - 38) * xpPct), 8, 4);
+      ctx.fillStyle = T.orange; ctx.fill(); ctx.restore();
+    }
+    if (G.sp > 0) {
+      T.disc(ctx, bx + bw - 2, by + 3, 16, T.red, 4);
+      ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 17px ' + FONT;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(G.sp), bx + bw - 2, by + 4);
+    }
+    ctx.textBaseline = 'alphabetic';
 
     ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = T.ink2; ctx.font = 'bold 22px ' + FONT;
@@ -1275,6 +1384,93 @@
     ctx.textBaseline = 'alphabetic';
   }
 
+  // 技能面板：12 个技能按 3 系 × 4 行排布，点卡片消耗技能点升级（T1=1 / T2=2 / T3=3 点/级）
+  function drawSkillGrid() {
+    var list = CFG.skills || [];
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i], r = skillRect(i), lv = skillLv(s.id), maxed = lv >= s.max;
+      var sh = G.cards[s.id] || 0, ox = sh > 0 ? Math.sin(sh * 90) * 5 : 0;
+      var x = r.x + ox, y = r.y, w = r.w, h = r.h;
+      var can = !maxed && G.sp >= skillCost(s);
+      T.box(ctx, x + 3, y + 4, w, h, 16, 'rgba(53,35,26,0.16)', { lw: 0 });
+      T.box(ctx, x, y, w, h, 16, T.card, { lw: 4 });
+      if (can) {
+        ctx.save(); ctx.strokeStyle = T.orange; ctx.globalAlpha = 0.85; ctx.lineWidth = 3;
+        T.rr(ctx, x + 5, y + 5, w - 10, h - 10, 12); ctx.stroke(); ctx.restore();
+      }
+      // 图标
+      T.disc(ctx, x + 28, y + 30, 18, s.color, 3.5);
+      ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 19px ' + FONT;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(s.glyph, x + 28, y + 31);
+      // 名称 + 等级
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = T.ink; ctx.font = 'bold 20px ' + FONT;
+      ctx.fillText(s.name, x + 52, y + 37);
+      ctx.textAlign = 'right'; ctx.fillStyle = maxed ? '#b8860b' : T.ink2; ctx.font = 'bold 16px ' + FONT;
+      ctx.fillText(lv + '/' + s.max, x + w - 12, y + 35);
+      // 效果
+      ctx.textAlign = 'left'; ctx.fillStyle = T.ink2; ctx.font = '12.5px ' + FONT;
+      ctx.fillText(s.effect, x + 12, y + 62);
+      // 消耗 / 状态
+      ctx.textAlign = 'right'; ctx.font = 'bold 15px ' + FONT;
+      ctx.fillStyle = maxed ? '#b8860b' : (can ? T.green : T.ink2);
+      ctx.fillText(maxed ? '已满级' : (skillCost(s) + '点'), x + w - 12, y + 82);
+    }
+  }
+
+  // 连锁加盟按钮（进入第 4 章后出现在右上换店按钮旁）
+  function drawRebirthBtn() {
+    if (G.shutter.active) return;
+    if (G.chapter < ((CFG.rebirth && CFG.rebirth.unlockChapter) || 3)) return;
+    var r = rebirthRect();
+    T.box(ctx, r.x + 3, r.y + 4, r.w, r.h, 18, 'rgba(53,35,26,0.20)', { lw: 0 });
+    T.box(ctx, r.x, r.y, r.w, r.h, 18, '#ffd25a', { lw: 4.5 });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#5a3a12'; ctx.font = 'bold 21px ' + FONT;
+    ctx.fillText('连锁加盟 ☆', r.x + r.w / 2, r.y + 21);
+    ctx.font = 'bold 15px ' + FONT;
+    ctx.fillText(G.stars > 0 ? ('品牌星 ×' + G.stars + ' · 收益 ×' + starMult()) : '第 4 章已开放', r.x + r.w / 2, r.y + 44);
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  // 连锁加盟确认弹窗
+  function drawRebirthModal() {
+    if (!G.rebirthModal) return;
+    ctx.fillStyle = 'rgba(30,20,14,0.62)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(375, 520);
+    T.box(ctx, -296, -232, 600, 472, 26, 'rgba(20,12,8,0.35)', { lw: 0 });
+    T.box(ctx, -300, -240, 600, 472, 26, T.card, { lw: 6 });
+    T.star(ctx, -258, -206, 15, T.yellow);
+    T.star(ctx, 258, -206, 15, T.yellow);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = T.red; ctx.font = 'bold 38px ' + FONT;
+    ctx.fillText('连锁加盟', 0, -190);
+    ctx.fillStyle = T.ink; ctx.font = 'bold 24px ' + FONT;
+    ctx.fillText('当前累计营业额 ¥' + fmtInt(G.cum), 0, -132);
+    ctx.fillStyle = T.ink2; ctx.font = 'bold 21px ' + FONT;
+    ctx.fillText('重置：金币、设备升级、章节进度', 0, -82);
+    ctx.fillText('保留：老板等级、技能、车型熟练度', 0, -46);
+    ctx.fillStyle = T.red; ctx.font = 'bold 28px ' + FONT;
+    ctx.fillText('获得 1 颗品牌星 → 全局小费 ×' + Math.pow((CFG.rebirth && CFG.rebirth.starMult) || 2, G.stars + 1), 0, 18);
+    ctx.fillStyle = T.ink2; ctx.font = 'bold 20px ' + FONT;
+    ctx.fillText('当前品牌星 ' + G.stars + ' 颗（全局小费 ×' + starMult() + '）', 0, 62);
+    ctx.restore();
+    var c = rebirthCancelRect(), k = rebirthConfirmRect();
+    T.box(ctx, c.x + 3, c.y + 4, c.w, c.h, 20, 'rgba(53,35,26,0.20)', { lw: 0 });
+    T.box(ctx, c.x, c.y, c.w, c.h, 20, '#ecd3aa', { lw: 5 });
+    T.box(ctx, k.x + 3, k.y + 4, k.w, k.h, 20, 'rgba(53,35,26,0.20)', { lw: 0 });
+    T.box(ctx, k.x, k.y, k.w, k.h, 20, T.red, { lw: 5 });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = T.ink; ctx.font = 'bold 26px ' + FONT;
+    ctx.fillText('再想想', c.x + c.w / 2, c.y + c.h / 2 + 1);
+    ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 26px ' + FONT;
+    ctx.fillText('确认加盟', k.x + k.w / 2, k.y + k.h / 2 + 1);
+    ctx.textBaseline = 'alphabetic';
+  }
+
   function drawPanel() {
     var top = panelTop();
     ctx.save();
@@ -1284,13 +1480,14 @@
     T.line(ctx, -8, CFG.PANEL_Y, W + 8, CFG.PANEL_Y, 6, T.ink, 2);
 
     var _tabsNow = panelTabs();
+    var _curTab0 = _tabsNow[Math.min(G.page, _tabsNow.length - 1)];
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = T.ink; ctx.font = 'bold ' + (_tabsNow.length > 3 ? 24 : 28) + 'px ' + FONT;
-    ctx.fillText('设备升级', 28, 928);
+    ctx.fillStyle = T.ink; ctx.font = 'bold ' + (_tabsNow.length >= 5 ? 22 : (_tabsNow.length > 3 ? 24 : 28)) + 'px ' + FONT;
+    ctx.fillText(_curTab0 && _curTab0.skill ? ('老板 Lv.' + G.lv) : '设备升级', 28, 928);
 
     // 页签 / 卡片只在展开态绘制（收起时被底栏裁掉，不画避免残留）
     if (G.panelOpen > 0.35) {
-      var tabs = _tabsNow, cur = G.page;
+      var tabs = _tabsNow, cur = Math.min(G.page, tabs.length - 1);
       if (tabs.length > 1) {
         for (var ti = 0; ti < tabs.length; ti++) {
           var tr = tabRect(ti, tabs.length);
@@ -1298,8 +1495,10 @@
           T.box(ctx, tr.x, tr.y, tr.w, tr.h, 14, on ? T.orange : '#ecd3aa', { lw: 4.5 });
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = on ? '#fff8ea' : T.ink2;
-          ctx.font = 'bold ' + (tabs.length > 3 ? 16 : 20) + 'px ' + FONT;
-          ctx.fillText(tabs[ti].label, tr.x + tr.w / 2, tr.y + tr.h / 2 + 1);
+          ctx.font = 'bold ' + (tabs.length >= 5 ? 15 : (tabs.length > 3 ? 16 : 20)) + 'px ' + FONT;
+          var lab = tabs[ti].label;
+          if (tabs[ti].skill) lab = '技能 ' + G.sp + '点';
+          ctx.fillText(lab, tr.x + tr.w / 2, tr.y + tr.h / 2 + 1);
         }
         ctx.textBaseline = 'alphabetic';
       } else {
@@ -1307,16 +1506,20 @@
         ctx.fillText('价格每级 ×2', W - 24 - 106, 924);
       }
 
-      var tab = tabs[Math.min(cur, tabs.length - 1)];
-      for (var i = 0; i < tab.ids.length; i++) {
-        var u = upgradeById(tab.ids[i]);
-        if (!u) continue;
-        var r = cardRect(i);
-        var cost = upgradeCost(u);
-        var can = G.money >= cost && !upgradeMaxed(u);
-        var sh = G.cards[u.id] || 0;
-        var ox = sh > 0 ? Math.sin(sh * 90) * 6 : 0;
-        drawCard(u, r.x + ox, r.y, r.w, r.h, cost, can);
+      var tab = tabs[cur];
+      if (tab.skill) {
+        drawSkillGrid();
+      } else {
+        for (var i = 0; i < tab.ids.length; i++) {
+          var u = upgradeById(tab.ids[i]);
+          if (!u) continue;
+          var r = cardRect(i);
+          var cost = upgradeCost(u);
+          var can = G.money >= cost && !upgradeMaxed(u);
+          var sh = G.cards[u.id] || 0;
+          var ox = sh > 0 ? Math.sin(sh * 90) * 6 : 0;
+          drawCard(u, r.x + ox, r.y, r.w, r.h, cost, can);
+        }
       }
     }
     ctx.restore();
@@ -1348,23 +1551,26 @@
       var sc = 0.82 + 0.18 * ease;
       ctx.scale(sc, sc);
       ctx.rotate(-0.02);
-      T.box(ctx, -186, -92, 380, 208, 26, 'rgba(53,35,26,0.25)', { lw: 0 });
-      T.box(ctx, -190, -98, 380, 208, 26, T.card, { lw: 6 });
+      T.box(ctx, -186, -108, 380, 240, 26, 'rgba(53,35,26,0.25)', { lw: 0 });
+      T.box(ctx, -190, -114, 380, 240, 26, T.card, { lw: 6 });
       if (car.perfect) {
-        T.star(ctx, -160, -76, 15, T.yellow);
-        T.star(ctx, 160, -76, 15, T.yellow);
-        T.star(ctx, 0, -104, 11, T.yellow);
+        T.star(ctx, -160, -92, 15, T.yellow);
+        T.star(ctx, 160, -92, 15, T.yellow);
+        T.star(ctx, 0, -120, 11, T.yellow);
       }
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = 'bold 40px ' + FONT;
       ctx.fillStyle = car.perfect ? T.red : T.ink;
-      ctx.fillText(car.perfect ? '完美洗车！' : '收工结算', 0, -56);
+      ctx.fillText(car.perfect ? '完美洗车！' : '收工结算', 0, -72);
       ctx.font = 'bold 58px ' + FONT; ctx.fillStyle = T.red;
-      ctx.fillText('+¥' + fmtAmt(car.gain), 0, 8);
+      ctx.fillText('+¥' + fmtAmt(car.gain), 0, -8);
       ctx.font = 'bold 21px ' + FONT; ctx.fillStyle = T.ink2;
       var subTxt = car.perfect ? '含完美奖励 +¥' + fmtAmt(car.bonus) : '清洁度 ' + Math.round(car.clean * 100) + '% · 擦到 100% 可拿完美奖励';
       if (car.vip) subTxt = '★ 贵客 ×3 · ' + subTxt;
-      ctx.fillText(subTxt, 0, 68);
+      ctx.fillText(subTxt, 0, 52);
+      ctx.font = 'bold 19px ' + FONT; ctx.fillStyle = '#b06bff';
+      var mstS = masteryMult(car.veh.id);
+      ctx.fillText('老板经验 +' + (car.xpGain || 0) + (mstS > 1 ? ' · 熟练度 ×' + mstS : ''), 0, 94);
       ctx.restore();
       ctx.textBaseline = 'alphabetic';
     }
@@ -1476,10 +1682,12 @@
     drawPops();
     drawStageUI();
     drawSwitchBtn();
+    drawRebirthBtn();
     drawShutter();
     drawHud();
     drawPanel();
     drawBanners();
+    drawRebirthModal();
     T.grain(ctx, W, H);
   }
 
@@ -1505,6 +1713,13 @@
     G.pointer.x = Math.max(0, Math.min(W, p.x));
     G.pointer.y = Math.max(0, Math.min(H, p.y));
 
+    // 连锁加盟确认弹窗优先拦截所有点击
+    if (G.rebirthModal) {
+      if (pointIn(p, rebirthConfirmRect())) doRebirth();
+      else if (pointIn(p, rebirthCancelRect())) { G.rebirthModal = false; SFX.coin(); }
+      return;
+    }
+
     // 重置存档（连续点两次确认）
     if (pointIn(p, resetBtnRect())) {
       if (G.resetArm > G.time) { resetGame(); }
@@ -1519,6 +1734,10 @@
 
     // 换店按钮
     if (pointIn(p, switchBtnRect())) { switchStore(); return; }
+    // 连锁加盟按钮（第 4 章开放）
+    if (G.chapter >= ((CFG.rebirth && CFG.rebirth.unlockChapter) || 3) && pointIn(p, rebirthRect())) {
+      G.rebirthModal = true; SFX.coin(); return;
+    }
 
     // 折叠/展开按钮（面板折叠时点整条底栏也能展开）
     var pTop = panelTop();
@@ -1536,6 +1755,13 @@
         }
       }
       var tab = curTab();
+      if (tab.skill) {
+        var slist = CFG.skills || [];
+        for (var si = 0; si < slist.length; si++) {
+          if (pointIn(p, skillRect(si))) { tryBuySkill(slist[si]); return; }
+        }
+        return;
+      }
       for (var i = 0; i < tab.ids.length; i++) {
         var tu = upgradeById(tab.ids[i]);
         if (tu && pointIn(p, cardRect(i))) { tryBuy(tu); return; }
@@ -1582,6 +1808,41 @@
     }
   }
 
+  function tryBuySkill(s) {
+    if (skillMaxed(s)) {
+      G.cards[s.id] = 0.28; SFX.deny();
+      G.pops.push({ x: 375, y: 905, vy: -55, life: 0.85, max: 0.85, text: s.name + ' 已满级', size: 27, color: '#ffd25a' });
+      return;
+    }
+    var c = skillCost(s);
+    if (G.sp >= c) {
+      G.sp -= c; G.skills[s.id]++;
+      saveGame();
+      SFX.buy();
+      G.pops.push({ x: 375, y: 905, vy: -55, life: 0.85, max: 0.85, text: s.name + ' 升到 Lv.' + G.skills[s.id], size: 27, color: '#9be7b4' });
+    } else {
+      G.cards[s.id] = 0.28; SFX.deny();
+      G.pops.push({ x: 375, y: 905, vy: -55, life: 0.85, max: 0.85, text: '技能点不足（需要 ' + c + ' 点）', size: 26, color: '#ffb0a0' });
+    }
+  }
+
+  // 连锁加盟（转生）：清空金币 / 设备 / 章节进度；保留老板等级、技能、熟练度、品牌星；品牌星 +1 → 全局小费 ×2^星
+  function doRebirth() {
+    G.rebirthModal = false;
+    G.stars++;
+    G.money = 0; G.cum = 0; G.carsWashed = 0;
+    for (var k in G.L) if (G.L.hasOwnProperty(k)) G.L[k] = 0;
+    G.chapter = 0; G.chapterBase = 0; G.chapterDone = false; G.bannerT = 0; G.openBannerT = 0; G.page = 0;
+    G.car = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
+    G.cam = fullView(); G.camAnim = null; G.parts.length = 0; G.pops.length = 0; G.resetArm = 0;
+    G.cards = {};
+    G.pointer.down = false; SFX.spray(false);
+    G.pops.push({ x: 375, y: 500, vy: -32, life: 2.0, max: 2.0, text: '连锁加盟成功！品牌星 +1 · 全局小费 ×' + starMult(), size: 34, color: '#ffd25a' });
+    SFX.chapter();
+    idlePreloadChapter();
+    saveGame();
+  }
+
   canvas.addEventListener('pointerdown', onDown);
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
@@ -1608,7 +1869,11 @@
     singleMult: singleMult, settleMult: settleMult,
     carGap: carGap, upgradeMaxed: upgradeMaxed, applyNextChapter: applyNextChapter,
     storeTip: storeTip, storeWax: storeWax, storeHeavyW: storeHeavyW, spawnCar: spawnCar, pickWeighted: pickWeighted,
-    saveGame: saveGame, loadGame: loadGame, resetGame: resetGame, resetBtnRect: resetBtnRect, SAVE_KEY: SAVE_KEY, restored: function () { return _restored; }
+    saveGame: saveGame, loadGame: loadGame, resetGame: resetGame, resetBtnRect: resetBtnRect, SAVE_KEY: SAVE_KEY, restored: function () { return _restored; },
+    xpNeed: xpNeed, addXp: addXp, skillLv: skillLv, skillCost: skillCost, starMult: starMult, masteryMult: masteryMult,
+    manualSpeed: manualSpeed, enterTime: enterTime, leaveTime: leaveTime, upgradeCostRaw: upgradeCost,
+    tryBuySkill: tryBuySkill, doRebirth: doRebirth, skillRect: skillRect, rebirthRect: rebirthRect,
+    rebirthConfirmRect: rebirthConfirmRect, rebirthCancelRect: rebirthCancelRect, vehNo: vehNo
   };
 
   var last = 0;
