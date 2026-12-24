@@ -129,7 +129,7 @@ window.WASH = window.WASH || {};
       }
       var _durl = _assetUrl(_kd, _vk3 + '_dirt');
       var _dim = _regLazy(_kd, new Image(), _durl);
-      _dm[_vk3] = { key: _vk3, img: _durl, image: _dim, w: _dw, h: _dh, ax: _dax / 2, ay: _day / 2 };
+      _dm[_vk3] = { key: _vk3, img: _durl, image: _dim, w: _dw, h: _dh, ax: _dax, ay: _day };
     }
     _c3.dirt = _dm;
   }
