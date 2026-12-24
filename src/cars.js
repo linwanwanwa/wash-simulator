@@ -103,7 +103,209 @@ window.WASH = window.WASH || {};
     }
     CAR3D[_k2].views = _views;
   }
-  // 开始下载某辆车的全部贴图（q34 + 四段机位）；重复调用无副作用
+  // ===== M7：预烘焙污渍贴图（每车 5 张：q34 + 四段机位 *对应* 各自视角；半分辨率，WebP 约 25~40KB/张） =====
+  // 纹理坐标换算：局部坐标 lx = (tx − ax/2) × DIRT_K，DIRT_K = 2 × SPRITE_S / px
+  var DIRT_K = 2 * W.SPRITE_S / 2.5;
+  W.DIRT_K = DIRT_K;
+  var DIRT_VIEWS = ['q34', 'front', 'side', 'top', 'back'];
+  for (var _kd in CAR3D) {
+    if (!CAR3D.hasOwnProperty(_kd)) continue;
+    var _c3 = CAR3D[_kd], _dm = {};
+    for (var _dv = 0; _dv < DIRT_VIEWS.length; _dv++) {
+      var _vk3 = DIRT_VIEWS[_dv], _dw, _dh, _dax, _day;
+      if (_vk3 === 'q34') {
+        _dw = Math.max(2, Math.round(_c3.iw / 2)); _dh = Math.max(2, Math.round(_c3.ih / 2));
+        _dax = _c3.ax; _day = _c3.ay;
+      } else {
+        var _vv = _c3.views[_vk3];
+        _dw = 825; _dh = 625; _dax = _vv.ax; _day = _vv.ay;
+      }
+      var _durl = _assetUrl(_kd, _vk3 + '_dirt');
+      var _dim = _regLazy(_kd, new Image(), _durl);
+      _dm[_vk3] = { key: _vk3, img: _durl, image: _dim, w: _dw, h: _dh, ax: _dax / 2, ay: _day / 2 };
+    }
+    _c3.dirt = _dm;
+  }
+  W.DIRT_VIEWS = DIRT_VIEWS;
+  W.IS_DIRT_READY = function (id) {
+    var dm = CAR3D[id] && CAR3D[id].dirt;
+    if (!dm) return false;
+    for (var i = 0; i < DIRT_VIEWS.length; i++) {
+      var im = dm[DIRT_VIEWS[i]].image;
+      if (!(im.complete && im.naturalWidth)) return false;
+    }
+    return true;
+  };
+  // 用已加载的污渍贴图创建一张可擦除的离屏 canvas（未加载完返回 null）
+  W.createDirt = function (id, viewKey) {
+    var dm = CAR3D[id] && CAR3D[id].dirt;
+    if (!dm) return null;
+    var rec = dm[viewKey];
+    if (!rec || !(rec.image.complete && rec.image.naturalWidth)) return null;
+    var c = document.createElement('canvas');
+    c.width = rec.w; c.height = rec.h;
+    var x = c.getContext('2d');
+    x.drawImage(rec.image, 0, 0, rec.w, rec.h);
+    return { canvas: c, ctx: x, view: viewKey, ax: rec.ax, ay: rec.ay, K: DIRT_K, w: rec.w, h: rec.h };
+  };
+  // 贴图加载失败太久时的兜底：空白污渍 canvas（阶段直接算干净，不至于卡死流程）
+  W.createBlankDirt = function (id, viewKey) {
+    var dm = CAR3D[id] && CAR3D[id].dirt;
+    var rec = dm && dm[viewKey];
+    var c = document.createElement('canvas');
+    c.width = rec ? rec.w : 825; c.height = rec ? rec.h : 625;
+    return { canvas: c, ctx: c.getContext('2d'), view: viewKey, ax: rec ? rec.ax : 412.5, ay: rec ? rec.ay : 404.55, K: DIRT_K, w: c.width, h: c.height };
+  };
+  // 直接按纹理像素擦除（自动清洗扫掠用）
+  W.eraseDirtTex = function (mud, tx, ty, rTex, strength) {
+    var m = mud.ctx || (mud.ctx = mud.canvas.getContext('2d'));
+    var a = strength === undefined ? 1 : strength;
+    m.save();
+    m.globalCompositeOperation = 'destination-out';
+    var g = m.createRadialGradient(tx, ty, 0, tx, ty, rTex);
+    g.addColorStop(0, 'rgba(0,0,0,' + a + ')');
+    g.addColorStop(0.70, 'rgba(0,0,0,' + (a * 0.97) + ')');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    m.fillStyle = g;
+    m.beginPath(); m.arc(tx, ty, rTex, 0, Math.PI * 2); m.fill();
+    m.restore();
+  };
+  // 按车身局部坐标 (lx, ly) 擦除（radiusLocal 为车身局部单位半径）
+  W.eraseDirt = function (mud, lx, ly, radiusLocal, strength) {
+    W.eraseDirtTex(mud, lx / mud.K + mud.ax, ly / mud.K + mud.ay, radiusLocal / mud.K, strength);
+  };
+  // 把整张污渍贴图裁到该部位机位里对应的作业区域（按车身在画面中的实际包围盒取比例，四段各自适配）
+  // stageIdx: 0 前盖（画面中左·下）/ 1 侧面（中部）/ 2 车顶（上部）/ 3 车尾（右·下）
+  var DIRT_REGION = [
+    [0.16, 0.62, 0.40, 0.96],
+    [0.20, 0.80, 0.30, 0.96],
+    [0.14, 0.86, 0.04, 0.54],
+    [0.40, 0.84, 0.34, 0.96]
+  ];
+  // 求某部位在污渍贴图上的作业矩形 {x0,y0,x1,y1}（贴图坐标）
+  W.dirtRegionRect = function (mud, stageIdx) {
+    var src = mud.canvas, W0 = src.width, H0 = src.height;
+    var tw = 110, th = 84, tc = document.createElement('canvas');
+    tc.width = tw; tc.height = th;
+    var tx0 = tc.getContext('2d');
+    tx0.drawImage(src, 0, 0, tw, th);
+    var td = tx0.getImageData(0, 0, tw, th).data;
+    var bx0 = tw, bx1 = 0, by0 = th, by1 = 0;
+    for (var y = 0; y < th; y++) for (var x = 0; x < tw; x++) {
+      if (td[(y * tw + x) * 4 + 3] > 24) {
+        if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+      }
+    }
+    if (bx1 <= bx0 || by1 <= by0) return null;
+    var sx = W0 / tw, sy = H0 / th;
+    var cx0 = bx0 * sx, cx1 = (bx1 + 1) * sx, cy0 = by0 * sy, cy1 = (by1 + 1) * sy;
+    var bw = cx1 - cx0, bh = cy1 - cy0;
+    var fr = DIRT_REGION[Math.max(0, Math.min(3, stageIdx))];
+    return {
+      x0: Math.max(0, cx0 + fr[0] * bw), x1: Math.min(W0, cx0 + fr[1] * bw),
+      y0: Math.max(0, cy0 + fr[2] * bh), y1: Math.min(H0, cy0 + fr[3] * bh)
+    };
+  };
+  W.maskStageDirt = function (mud, stageIdx) {
+    var rect = W.dirtRegionRect(mud, stageIdx);
+    if (!rect) return;
+    var W0 = mud.canvas.width, H0 = mud.canvas.height;
+    var x0 = rect.x0, x1 = rect.x1, y0 = rect.y0, y1 = rect.y1;
+    if (x1 - x0 < 8 || y1 - y0 < 8) return;
+    var t = document.createElement('canvas');
+    t.width = W0; t.height = H0;
+    var tx = t.getContext('2d');
+    // 用几团椭圆叠出不规则柔边蒙版（比矩形更像自然污渍边缘）
+    var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rw = (x1 - x0) / 2, rh = (y1 - y0) / 2;
+    tx.save();
+    tx.fillStyle = '#fff';
+    tx.shadowColor = '#fff'; tx.shadowBlur = 24;
+    function ell(ex, ey, erx, ery, rot) {
+      tx.beginPath(); tx.ellipse(ex, ey, erx, ery, rot, 0, Math.PI * 2); tx.fill();
+    }
+    var rw0 = x1 - x0, rh0 = y1 - y0;
+    ell(x0 + 0.50 * rw0, y0 + 0.52 * rh0, 0.44 * rw0, 0.46 * rh0, -0.18);
+    ell(x0 + 0.30 * rw0, y0 + 0.34 * rh0, 0.24 * rw0, 0.27 * rh0, 0.3);
+    ell(x0 + 0.72 * rw0, y0 + 0.68 * rh0, 0.25 * rw0, 0.28 * rh0, -0.4);
+    tx.restore();
+    var m = mud.ctx;
+    m.save();
+    m.globalCompositeOperation = 'destination-in';
+    m.drawImage(t, 0, 0);
+    m.restore();
+  };
+  // 把泥块重新均匀分布到实际裁好的污渍区域内（让分块计数 / 金块闪光位置与真实脏污对齐）
+  W.spreadBlocksOnDirt = function (mud, blocks) {
+    if (!blocks || !blocks.length) return;
+    var src = mud.canvas, W0 = src.width, H0 = src.height;
+    var tw = 110, th = 84, tc = document.createElement('canvas');
+    tc.width = tw; tc.height = th;
+    var tx0 = tc.getContext('2d');
+    tx0.drawImage(src, 0, 0, tw, th);
+    var td = tx0.getImageData(0, 0, tw, th).data;
+    var bx0 = tw, bx1 = 0, by0 = th, by1 = 0;
+    for (var y = 0; y < th; y++) for (var x = 0; x < tw; x++) {
+      if (td[(y * tw + x) * 4 + 3] > 24) {
+        if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+      }
+    }
+    if (bx1 <= bx0 || by1 <= by0) return;
+    var sx = W0 / tw, sy = H0 / th;
+    var x0 = bx0 * sx, x1 = (bx1 + 1) * sx, y0 = by0 * sy, y1 = (by1 + 1) * sy;
+    var n = blocks.length;
+    var aspect = (x1 - x0) / Math.max(1, (y1 - y0));
+    var cols = Math.max(1, Math.round(Math.sqrt(n * aspect)));
+    var rows = Math.ceil(n / cols);
+    for (var i = 0; i < n; i++) {
+      var c = i % cols, r = Math.floor(i / cols);
+      var fx = cols > 1 ? (c + 0.5) / cols : 0.5;
+      var fy = rows > 1 ? (r + 0.5) / rows : 0.5;
+      // 同格内做小幅确定性抖动，避免排成死板队列
+      fx += ((i * 37) % 11 - 5) * 0.012;
+      fy += ((i * 53) % 11 - 5) * 0.014;
+      fx = Math.max(0.08, Math.min(0.92, fx)); fy = Math.max(0.08, Math.min(0.92, fy));
+      var tx = x0 + fx * (x1 - x0), ty = y0 + fy * (y1 - y0);
+      blocks[i].x = (tx - mud.ax) * mud.K;
+      blocks[i].y = (ty - mud.ay) * mud.K;
+    }
+  };
+  // 清空整张污渍层
+  W.clearDirt = function (mud) {
+    var m = mud.ctx || (mud.ctx = mud.canvas.getContext('2d'));
+    m.clearRect(0, 0, mud.canvas.width, mud.canvas.height);
+  };
+  // 金泥块标记：在污渍贴图上叠一层金色油膜闪点（保持 ×4 收益的视觉提示）
+  W.paintGoldDirt = function (mud, blocks) {
+    var m = mud.ctx || (mud.ctx = mud.canvas.getContext('2d'));
+    for (var i = 0; i < blocks.length; i++) {
+      var b = blocks[i];
+      if (!b.gold) continue;
+      var tx = b.x / mud.K + mud.ax, ty = b.y / mud.K + mud.ay;
+      var rr = Math.max(16, b.r / mud.K * 0.85);
+      m.save();
+      m.globalCompositeOperation = 'source-atop';
+      var g = m.createRadialGradient(tx, ty, 0, tx, ty, rr);
+      g.addColorStop(0, 'rgba(255,225,110,0.95)');
+      g.addColorStop(0.45, 'rgba(255,190,50,0.82)');
+      g.addColorStop(0.8, 'rgba(230,140,20,0.42)');
+      g.addColorStop(1, 'rgba(230,140,20,0)');
+      m.fillStyle = g;
+      m.beginPath(); m.arc(tx, ty, rr, 0, Math.PI * 2); m.fill();
+      // 金点小星
+      m.fillStyle = 'rgba(255,252,224,0.95)';
+      for (var s = 0; s < 6; s++) {
+        var a = s / 6 * Math.PI * 2 + 0.3, d = rr * (0.25 + 0.55 * ((s * 37) % 10) / 10);
+        var sx = tx + Math.cos(a) * d, sy = ty + Math.sin(a) * d * 0.8;
+        m.beginPath();
+        m.moveTo(sx, sy - 5); m.lineTo(sx + 1.6, sy - 1.6); m.lineTo(sx + 5, sy); m.lineTo(sx + 1.6, sy + 1.6);
+        m.lineTo(sx, sy + 5); m.lineTo(sx - 1.6, sy + 1.6); m.lineTo(sx - 5, sy); m.lineTo(sx - 1.6, sy - 1.6);
+        m.closePath(); m.fill();
+      }
+      m.restore();
+    }
+  };
+
+  // 开始下载某辆车的全部贴图（q34 + 四段机位 + 5 张污渍）；重复调用无副作用
   WASH.KICK = function (id) {
     var arr = _lazy[id];
     if (!arr) return;

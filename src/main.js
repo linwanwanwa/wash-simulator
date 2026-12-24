@@ -59,6 +59,9 @@
     pointer: { down: false, x: 375, y: 700 },   // 屏幕（虚拟 750×1334）坐标
     cards: {},         // 卡片抖动计时
     shop: 0,           // 当前洗车房（多家分店）
+    // ===== M7：手持工具 =====
+    tool: 'smallGun',                       // 当前使用工具 id
+    toolsOwned: { smallGun: true },         // 已解锁工具
     // ===== 老板等级 / 技能树 / 熟练度 / 连锁加盟 =====
     lv: 1,             // 老板等级
     xp: 0,             // 当前级经验
@@ -87,6 +90,7 @@
         v: 1, money: G.money, cum: G.cum, L: G.L, carsWashed: G.carsWashed,
         chapter: G.chapter, chapterBase: G.chapterBase, chapterDone: G.chapterDone,
         shop: G.shop, lv: G.lv, xp: G.xp, sp: G.sp, skills: G.skills, stars: G.stars,
+        tool: G.tool, toolsOwned: G.toolsOwned,
         vehCounts: G.vehCounts, t: Date.now()
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(d));
@@ -113,6 +117,18 @@
       if (typeof d.stars === 'number' && isFinite(d.stars)) G.stars = Math.max(0, Math.floor(d.stars));
       if (d.skills) for (var sk in G.skills) if (G.skills.hasOwnProperty(sk) && typeof d.skills[sk] === 'number' && isFinite(d.skills[sk])) G.skills[sk] = Math.max(0, Math.floor(d.skills[sk]));
       if (d.vehCounts && typeof d.vehCounts === 'object') for (var vk in d.vehCounts) if (d.vehCounts.hasOwnProperty(vk) && typeof d.vehCounts[vk] === 'number' && isFinite(d.vehCounts[vk])) G.vehCounts[vk] = Math.max(0, Math.floor(d.vehCounts[vk]));
+      // 工具（兼容旧存档：没有工具字段则保持初始小水枪）
+      G.toolsOwned = { smallGun: true };
+      if (d.toolsOwned && typeof d.toolsOwned === 'object') {
+        for (var ti = 0; ti < (CFG.tools || []).length; ti++) {
+          var tid = CFG.tools[ti].id;
+          if (d.toolsOwned[tid]) G.toolsOwned[tid] = true;
+        }
+      }
+      G.tool = 'smallGun';
+      if (typeof d.tool === 'string' && G.toolsOwned[d.tool]) {
+        for (var tj = 0; tj < (CFG.tools || []).length; tj++) if (CFG.tools[tj].id === d.tool) G.tool = d.tool;
+      }
       return true;
     } catch (e) { return false; }
   }
@@ -122,6 +138,7 @@
     for (var k in G.L) if (G.L.hasOwnProperty(k)) G.L[k] = 0;
     G.chapter = 0; G.chapterBase = 0; G.chapterDone = false; G.bannerT = 0; G.openBannerT = 0; G.page = 0; G.shop = 0;
     G.lv = 1; G.xp = 0; G.sp = 0; G.stars = 0; G.vehCounts = {}; G.rebirthModal = false;
+    G.tool = 'smallGun'; G.toolsOwned = { smallGun: true };
     for (var skr in G.skills) if (G.skills.hasOwnProperty(skr)) G.skills[skr] = 0;
     G.car = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
     G.cam = fullView(); G.camAnim = null; G.parts.length = 0; G.pops.length = 0; G.resetArm = 0;
@@ -182,6 +199,22 @@
   function upgradeById(id) {
     for (var i = 0; i < CFG.upgrades.length; i++) if (CFG.upgrades[i].id === id) return CFG.upgrades[i];
     return null;
+  }
+  // ===== M7：工具 =====
+  function toolById(id) {
+    var arr = CFG.tools || [];
+    for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i];
+    return arr[0];
+  }
+  function curTool() { return toolById(G.tool); }
+  function toolUnlocked(id) { return !!(G.toolsOwned && G.toolsOwned[id]); }
+  function stageDirtType(stageIdx) {
+    var arr = CFG.stageDirt || ['dry', 'wet', 'sticky', 'dust'];
+    return arr[Math.max(0, Math.min(arr.length - 1, stageIdx))];
+  }
+  function toolEff(tool, dirtType) {
+    var e = tool && tool.eff && tool.eff[dirtType];
+    return typeof e === 'number' ? e : 1;
   }
   // 面板页签：第 1 页 = 第 1 章升级；第 2 章起多出第 2 页；第 3 章起多出第 3 页
   function panelTabs() {
@@ -251,7 +284,7 @@
     return Math.round(n).toLocaleString('en-US');
   }
 
-  /* ==================== 脏污像素统计（进度唯一来源） ==================== */
+  /* ==================== 污渍像素统计（进度唯一来源，连续污渍贴图 → 擦多少走多少） ==================== */
   function measureStage(st) {
     var c = st.mud.canvas, sc = st.stat;
     var sw = sc.w, sh = sc.h, sx = sc.sx, sy = sc.sy;
@@ -262,9 +295,8 @@
     var counts = st.countLeft;
     for (var i = 0; i < nb; i++) counts[i] = 0;
     var total = 0;
-    var ox = st.mud.ox, oy = st.mud.oy;
     var bx = [], by = [];
-    for (i = 0; i < nb; i++) { bx.push(st.blocks[i].x + ox); by.push(st.blocks[i].y + oy); }
+    for (i = 0; i < nb; i++) { bx.push(st.blocks[i].tx); by.push(st.blocks[i].ty); }
     for (var py = 0; py < sh; py++) {
       var my = (py + 0.5) * sy;
       for (var px = 0; px < sw; px++) {
@@ -272,7 +304,7 @@
           var mx = (px + 0.5) * sx;
           var best = 0, bd = 1e18;
           for (var j = 0; j < nb; j++) {
-            var dx = mx - bx[j], dy = (my - by[j]) * 1.18; // 泥团纵向略扁
+            var dx = mx - bx[j], dy = my - by[j];
             var d = dx * dx + dy * dy;
             if (d < bd) { bd = d; best = j; }
           }
@@ -283,7 +315,18 @@
     return total;
   }
 
+  // 计算每个泥块在污渍贴图上的坐标（用于 Voronoi 分块计数、金块位置、溅射擦除）
+  function prepStageBlocks(st) {
+    var mud = st.mud;
+    for (var i = 0; i < st.blocks.length; i++) {
+      var b = st.blocks[i];
+      b.tx = b.x / mud.K + mud.ax;
+      b.ty = b.y / mud.K + mud.ay;
+    }
+  }
+
   function initStageStats(st) {
+    prepStageBlocks(st);
     var c = st.mud.canvas;
     var k = CFG.STAT_K;
     var sw = Math.max(8, Math.ceil(c.width / k)), sh = Math.max(8, Math.ceil(c.height / k));
@@ -303,6 +346,7 @@
     var totLeft = 0, totInit = 0;
     for (var si = 0; si < car.stages.length; si++) {
       var st = car.stages[si];
+      if (!st.mud) continue;
       totInit += st.dirty0;
       if (st.wiped) continue;
       var left = measureStage(st);
@@ -312,7 +356,7 @@
       // 单块到账：这块覆盖的脏像素基本擦净（≤ 3% 或剩 ≤2 个采样点）即算洗净
       for (var bi = 0; bi < st.blocks.length; bi++) {
         var b = st.blocks[bi];
-        if (!b.paid && st.countLeft[bi] <= Math.max(2, st.countInit[bi] * 0.03)) {
+        if (!b.paid && st.countInit[bi] > 2 && st.countLeft[bi] <= Math.max(2, st.countInit[bi] * 0.03)) {
           b.paid = true;
           onBlockCleared(car, st, b);
         }
@@ -361,16 +405,16 @@
     for (var i = 0; i < defs.length; i++) {
       var def = defs[i];
       var blocks = WASH.makeBlocks(def.area, def.count, goldChance);
-      var mud = WASH.makeMudLayer(veh, blocks);
-      var st = { def: def, name: def.name, blocks: blocks, mud: mud };
-      initStageStats(st);
+      // 污渍改为预烘焙贴图（对应部位机位）：贴图下载完后由 ensureCarDirt 创建可擦除 canvas 并初始化统计
+      var st = { def: def, name: def.name, blocks: blocks, mud: null, stat: null, left: 0, dirty0: 0, clean: 0, done: false, wiped: false, autoPos: 0, autoAcc: 0 };
       stages.push(st);
     }
     G.car = {
       veh: veh, stages: stages,
       x: CFG.CAR_X + 660, y: CFG.FLOOR_Y,
       clean: 0, settled: false, perfect: false,
-      gain: 0, bonus: 0, vip: isVip
+      gain: 0, bonus: 0, vip: isVip,
+      dirtReady: false, dirtWait: 0, q34Dirt: null
     };
     if (isVip) {
       SFX.vip();
@@ -381,72 +425,102 @@
     G.cam = fullView(); G.camAnim = null;
   }
 
-  // 特写刷子屏幕大小恒定：世界半径 = BRUSH_R / zoom
-  function brushWorldR() { return CFG.BRUSH_R / G.cam.z; }
+  // 污渍贴图就绪后：为四个部位创建可擦除 canvas、初始化统计；全部就绪标记 car.dirtReady
+  function ensureCarDirt(car, force) {
+    if (!car || car.dirtReady) return true;
+    var id = car.veh.id, keys = WASH.STAGE_VIEW_KEYS;
+    if (!WASH.IS_DIRT_READY(id) && !force) return false;
+    for (var i = 0; i < car.stages.length && i < keys.length; i++) {
+      var st = car.stages[i];
+      if (st.mud) continue;
+      st.mud = force ? WASH.createBlankDirt(id, keys[i]) : WASH.createDirt(id, keys[i]);
+      if (!st.mud) return false;
+      if (!force) { WASH.maskStageDirt(st.mud, i); WASH.spreadBlocksOnDirt(st.mud, st.blocks); }
+      WASH.paintGoldDirt(st.mud, st.blocks);
+      initStageStats(st);
+    }
+    if (!car.q34Dirt) {
+      car.q34Dirt = force ? WASH.createBlankDirt(id, 'q34') : WASH.createDirt(id, 'q34');
+    }
+    car.dirtReady = true;
+    updateStats(car);
+    return true;
+  }
+
+  // 特写刷子屏幕大小恒定：世界半径 = 工具屏幕半径 / zoom
+  function brushWorldR() { return curTool().R / G.cam.z; }
 
   function cleanStep(dt) {
     var car = G.car;
     if (!car || car.settled || G.stagePhase !== 'work') return;
     var st = car.stages[G.stage];
-    if (!st || st.wiped) return;
+    if (!st || !st.mud || st.wiped) return;
 
     // 手指在屏幕上的位置换算成车身世界坐标
     var w = toWorld(G.pointer.x, G.pointer.y);
     var lx = w.x - car.x, ly = w.y - car.y;
-    var R = brushWorldR();
-    var a = Math.min(1, dt * CFG.ERASE_RATE * manualSpeed());
-    WASH.eraseMud(st.mud, lx, ly, R, a);
+    var tool = curTool();
+    var R = tool.R / G.cam.z;
+    var eff = toolEff(tool, stageDirtType(G.stage));
+    var a = Math.min(1, dt * CFG.ERASE_RATE * manualSpeed() * tool.power * eff);
+    WASH.eraseDirt(st.mud, lx, ly, R, a);
 
-    // 水花粒子（屏幕坐标）
-    var n = Math.random() < 0.7 ? 2 : 3;
+    // 水花 / 泡沫粒子（屏幕坐标，按工具变化颜色质感）
+    var n = tool.id === 'rag' || tool.id === 'sponge' ? (Math.random() < 0.75 ? 1 : 2) : (Math.random() < 0.7 ? 2 : 3);
+    var isDryTool = tool.id === 'rag' || tool.id === 'sponge';
     for (var p = 0; p < n; p++) {
       var ang = Math.random() * Math.PI * 2;
-      var sp = 60 + Math.random() * 190;
+      var sp = isDryTool ? (24 + Math.random() * 70) : (60 + Math.random() * 190);
+      var cols = tool.id === 'sponge' ? ['#ffffff', '#ffe9a8', '#fff3d6']
+        : (tool.id === 'rag' ? ['#d9d0ff', '#ffffff', '#8c6239'] : ['#ffffff', '#aee4ff', '#7fd4ff']);
       G.parts.push({
         x: G.pointer.x, y: G.pointer.y,
-        vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 140,
+        vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - (isDryTool ? 80 : 140),
         life: 0.28 + Math.random() * 0.22, max: 0.5,
-        r: 2.2 + Math.random() * 3.5, screen: true,
-        c: Math.random() < 0.5 ? '#ffffff' : '#aee4ff'
+        r: (isDryTool ? 3 : 2.2) + Math.random() * (isDryTool ? 3.5 : 3.2), screen: true,
+        c: cols[p % cols.length]
       });
     }
   }
 
-  // 自动清洗（学徒 / 泡沫喷壶）：当前部位逐块自动软化擦除，rate 单位 = 块/秒
+  // 自动清洗（学徒 / 泡沫喷壶 / 自动滚刷）：在污渍贴图上按蛇形网格整面扫掠，rate 单位 = 块/秒
+  // 全阶段共 SWEEP_N 个扫掠点，按 rate × SWEEP_N / 块数 的节奏推进 → 与旧版「每块 1/rate 秒」耗时一致
+  var SWEEP_SP = 44, SWEEP_COLS = 19, SWEEP_ROWS = 14, SWEEP_N = SWEEP_COLS * SWEEP_ROWS;
+  function sweepPoint(idx) {
+    var row = Math.floor(idx / SWEEP_COLS), col = idx % SWEEP_COLS;
+    if (row % 2 === 1) col = SWEEP_COLS - 1 - col;
+    return { x: 22 + col * SWEEP_SP, y: 22 + row * SWEEP_SP };
+  }
   function autoClean(dt) {
     var car = G.car;
     if (!car || car.settled || G.state !== 'wash' || G.stagePhase !== 'work') return;
     var rate = autoRate();
     if (rate <= 0) return;
     var st = car.stages[G.stage];
-    if (!st || st.wiped) return;
-    // 找到当前最"脏"（剩余未擦泥块）的一块，对它持续喷射
-    var target = null, best = 0;
-    for (var i = 0; i < st.blocks.length; i++) {
-      var b = st.blocks[i];
-      if (b.paid) continue;
-      var left = st.countLeft ? st.countLeft[i] : 0;
-      if (left > best) { best = left; target = b; }
-    }
-    if (!target) {
-      for (var j = 0; j < st.blocks.length; j++) if (!st.blocks[j].paid) { target = st.blocks[j]; break; }
-    }
-    if (!target) return;
-    // 每块约 1/rate 秒擦净：强度随等级等比放大
-    var a = Math.min(1, dt * CFG.ERASE_RATE * 0.5 * (rate / 0.5) * 0.55);
-    // 擦除半径必须盖住整块泥团（团块 + 墨边 + 外圈飞溅泥点，最远约 1.25r+4），否则边角像素永远擦不掉
-    WASH.eraseMud(st.mud, target.x, target.y, target.r * 1.7 + 18, a);
-    // 自动喷淋水泡（节流生成）
-    G.autoT += dt;
-    if (G.autoT >= 0.09) {
-      G.autoT = 0;
-      var sp = toScreen(car.x + target.x, car.y + target.y);
-      G.parts.push({
-        x: sp.x + (Math.random() - 0.5) * 40, y: sp.y + (Math.random() - 0.5) * 30,
-        vx: (Math.random() - 0.5) * 60, vy: -50 - Math.random() * 70,
-        life: 0.45, max: 0.45, r: 4 + Math.random() * 5, screen: true,
-        c: Math.random() < 0.5 ? '#ffffff' : '#9adcff'
-      });
+    if (!st || !st.mud || st.wiped) return;
+    if (st.autoPos === undefined) { st.autoPos = 0; st.autoAcc = 0; }
+    if (st.autoPos >= SWEEP_N) return;
+    var perBlock = Math.max(1, st.blocks.length);
+    st.autoAcc += dt * rate * SWEEP_N / perBlock;
+    var guard = 0;
+    while (st.autoAcc >= 1 && st.autoPos < SWEEP_N && guard < 48) {
+      st.autoAcc -= 1; guard++;
+      var gp = sweepPoint(st.autoPos++);
+      WASH.eraseDirtTex(st.mud, gp.x, gp.y, 70, 1);
+      // 自动喷淋水泡（节流生成）
+      G.autoT += 0.02;
+      if (G.autoT >= 0.08) {
+        G.autoT = 0;
+        var mud = st.mud;
+        var lx = (gp.x - mud.ax) * mud.K, ly = (gp.y - mud.ay) * mud.K;
+        var sp = toScreen(car.x + lx, car.y + ly);
+        G.parts.push({
+          x: sp.x + (Math.random() - 0.5) * 34, y: sp.y + (Math.random() - 0.5) * 26,
+          vx: (Math.random() - 0.5) * 60, vy: -50 - Math.random() * 70,
+          life: 0.45, max: 0.45, r: 4 + Math.random() * 5, screen: true,
+          c: Math.random() < 0.5 ? '#ffffff' : '#9adcff'
+        });
+      }
     }
   }
 
@@ -499,7 +573,7 @@
       }
       if (cand) {
         cand.paid = true; cand._bounced = true;
-        WASH.eraseMud(st.mud, cand.x, cand.y, cand.r * 1.7 + 18, 1);
+        if (st.mud && cand.tx !== undefined) WASH.eraseDirtTex(st.mud, cand.tx, cand.ty, cand.r / st.mud.K * 1.25 + 16, 1);
         onBlockCleared(car, st, cand);
       }
     }
@@ -656,18 +730,26 @@
         }
       } else if (G.state === 'wash') {
         var car = G.car;
+        // 污渍贴图未下载完时等待（约几十 KB/张）；超过 5 秒仍未就绪则用空白层兜底，避免卡流程
+        if (!car.dirtReady) {
+          ensureCarDirt(car);
+          if (!car.dirtReady) {
+            car.dirtWait += dt;
+            if (car.dirtWait > 5) ensureCarDirt(car, true);
+          }
+        }
         if (G.stagePhase === 'intro' || G.stagePhase === 'toNext') {
-          // 镜头推移中，到位后开始擦
-          if (!G.camAnim) { G.stagePhase = 'work'; G.statAcc = 0; }
+          // 镜头推移中（+ 等污渍贴图就绪），到位后开始擦
+          if (!G.camAnim && car.dirtReady) { G.stagePhase = 'work'; G.statAcc = 0; }
         } else if (G.stagePhase === 'work') {
           if (G.pointer.down) cleanStep(dt);
           if (autoRate() > 0) autoClean(dt);
           G.statAcc += dt;
           if (G.statAcc >= CFG.STAT_EVERY) { G.statAcc = 0; updateStats(car); }
           var st = car.stages[G.stage];
-          if (st && st.clean >= 0.999 && !st.done) {
+          if (st && st.mud && st.clean >= 0.999 && !st.done) {
             st.done = true; st.wiped = true; st.left = 0; st.clean = 1;
-            WASH.clearMud(st.mud);
+            WASH.clearDirt(st.mud);
             if (G.pointer.down) { G.pointer.down = false; SFX.spray(false); }
             G.stagePhase = 'stageDone'; G.stageT = 0;
             stageDoneFx(car, st);
@@ -756,6 +838,12 @@
   function settleButtonRect() { return { x: 375 - 150, y: 748, w: 300, h: 78 }; }
   function switchBtnRect() { return { x: 336, y: 196, w: 178, h: 60 }; }
   function resetBtnRect() { return { x: 372, y: 112, w: 112, h: 30 }; }
+  // M7：右侧手持工具竖排栏（5 个按钮，点一下切换 / 金币解锁）
+  function toolRect(i) {
+    var n = (CFG.tools || []).length;
+    var w = 68, h = 60, gap = 5, y0 = 402;
+    return { x: W - 8 - w, y: y0 + i * (h + gap), w: w, h: h };
+  }
   // ===== 底部升级面板折叠 =====
   var PANEL_COLLAPSED_H = 64;                 // 收起后只剩一条底栏
   function panelTop() {
@@ -980,18 +1068,19 @@
   function drawCar() {
     var car = G.car;
     if (!car) return;
+    var s = WASH.SPRITE_S;
+    var base = WASH.CARS[car.veh.id] && WASH.CARS[car.veh.id].sprite;
+    var wantKey = (G.state === 'wash' && G.stagePhase !== 'finale') ? WASH.STAGE_VIEW_KEYS[Math.min(G.stage, 3)] : 'q34';
+    var showView = null, fadeP = 0;
     ctx.save();
     ctx.translate(car.x, car.y);
-    var cd = WASH.CARS[car.veh.id], base = cd && cd.sprite;
     // 洗车中（前盖/侧面/上面/后面四段）切到该段的专属机位贴图；进场/退场/收工/结算用前 3/4 主视图
     if (base && base.image && base.image.complete && base.image.naturalWidth) {
-      var wantKey = (G.state === 'wash' && G.stagePhase !== 'finale') ? WASH.STAGE_VIEW_KEYS[Math.min(G.stage, 3)] : 'q34';
       var want = base, wv = base.views && base.views[wantKey];
-      if (wv && wv.image && wv.image.complete && wv.image.naturalWidth) want = wv;
+      if (wv && wv.image && wv.image.complete && wv.image.naturalWidth) { want = wv; showView = wv; }
       // 机位切换：旧图垫底、新图 0.22s 交叉淡入（同车换部位 / 进店进洗车状态 / 收工回全景都走这条）
       if (G._lastCar !== car) { G._lastCar = car; G._lastSpr = want; G._viewFade = null; }
       if (want !== G._lastSpr) { G._viewFade = { from: G._lastSpr, t0: G.time, dur: CFG.VIEW_FADE_T || 0.22 }; G._lastSpr = want; }
-      var fadeP = 0;
       if (G._viewFade) {
         fadeP = (G.time - G._viewFade.t0) / G._viewFade.dur;
         if (fadeP >= 1) { G._viewFade = null; fadeP = 0; }
@@ -1006,19 +1095,33 @@
         drawCarSprite(want);
       }
     } else {
-      cd.draw(ctx, G.time);
+      WASH.CARS[car.veh.id].draw(ctx, G.time);
+    }
+    // ---- 污渍层（预烘焙贴图） ----
+    if (showView && wantKey !== 'q34') {
+      // 部位特写：只画当前部位的污渍贴图（与该机位车身图同框对齐），已洗净的部位不再显示
+      var st = car.stages[G.stage];
+      if (st && st.mud && !st.wiped && (!G._viewFade || fadeP <= 0.45)) {
+        ctx.drawImage(st.mud.canvas, -showView.ax / showView.px * s, -showView.ay / showView.px * s, showView.iw / showView.px * s, showView.ih / showView.px * s);
+      }
+      // 金泥块：污渍上的金色闪星提示（擦掉后消失）
+      if (st && G.state === 'wash' && !st.wiped) {
+        for (var gi = 0; gi < st.blocks.length; gi++) {
+          var gb = st.blocks[gi];
+          if (gb.gold && !gb.paid) T.star(ctx, gb.x, gb.y - 2, 7 + 1.8 * Math.sin(G.time * 7 + gi), '#ffe066');
+        }
+      }
+    } else if (car.q34Dirt) {
+      // 全景（进场 / 收工 / 结算 / 离场）：合成污渍贴图按整车剩余脏污比例整体淡出
+      var rem = Math.max(0, Math.min(1, 1 - car.clean));
+      if (rem > 0.004 && base) {
+        ctx.save();
+        ctx.globalAlpha = rem;
+        ctx.drawImage(car.q34Dirt.canvas, -base.ax / base.px * s, -base.ay / base.px * s, base.iw / base.px * s, base.ih / base.px * s);
+        ctx.restore();
+      }
     }
     ctx.restore();
-    // 各部位泥渍层：当前部位全亮，其余部位压暗（不可擦）；已洗净的部位不再画
-    for (var i = 0; i < car.stages.length; i++) {
-      var st = car.stages[i];
-      if (st.wiped) continue;
-      ctx.save();
-      var active = (G.state === 'wash' && i === G.stage && !st.done);
-      ctx.globalAlpha = active ? 1 : 0.38;
-      ctx.drawImage(st.mud.canvas, car.x - st.mud.ox, car.y - st.mud.oy);
-      ctx.restore();
-    }
   }
 
   function drawParticles(space) {
@@ -1061,55 +1164,126 @@
   }
 
   function drawWaterAndGun() {
+    var tool = curTool();
     var gx = 694, gy = 788;
     var target = G.pointer.down ? { x: G.pointer.x, y: G.pointer.y } : { x: 375, y: 700 };
     var ang = Math.atan2(target.y - gy, target.x - gx);
+    var isDry = tool.id === 'rag' || tool.id === 'sponge';
+    var tipLen = tool.id === 'hpGun' ? 96 : (tool.id === 'bigGun' ? 62 : (isDry ? 40 : 68));
+    var tipX = gx + Math.cos(ang) * tipLen, tipY = gy + Math.sin(ang) * tipLen;
 
-    // 水管
-    ctx.save(); ctx.lineCap = 'round';
-    ctx.strokeStyle = T.ink; ctx.lineWidth = 18;
-    ctx.beginPath(); ctx.moveTo(gx + 8, gy + 16); ctx.quadraticCurveTo(748, 842, 772, 800); ctx.stroke();
-    ctx.strokeStyle = '#4f9a92'; ctx.lineWidth = 8;
-    ctx.beginPath(); ctx.moveTo(gx + 8, gy + 16); ctx.quadraticCurveTo(748, 842, 772, 800); ctx.stroke();
-    ctx.restore();
+    if (!isDry) {
+      // 水管
+      ctx.save(); ctx.lineCap = 'round';
+      ctx.strokeStyle = T.ink; ctx.lineWidth = 18;
+      ctx.beginPath(); ctx.moveTo(gx + 8, gy + 16); ctx.quadraticCurveTo(748, 842, 772, 800); ctx.stroke();
+      ctx.strokeStyle = tool.id === 'hpGun' ? '#c9483f' : '#4f9a92'; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(gx + 8, gy + 16); ctx.quadraticCurveTo(748, 842, 772, 800); ctx.stroke();
+      ctx.restore();
+    }
 
-    // 枪身
     ctx.save();
     ctx.translate(gx, gy); ctx.rotate(ang);
-    T.box(ctx, -14, -16, 60, 28, 10, T.orange, { lw: 6 });
-    T.box(ctx, 38, -11, 28, 18, 7, '#fff3d6', { lw: 5 });
-    T.box(ctx, -12, 8, 24, 40, 10, '#3f8a80', { lw: 6 });
+    if (tool.id === 'rag') {
+      // 抹布：叠起来的方巾
+      T.box(ctx, -22, -26, 62, 54, 12, '#8a6fd8', { lw: 6 });
+      T.box(ctx, -10, -16, 44, 36, 9, '#b7a6f2', { lw: 4 });
+      T.line(ctx, -6, -2, 26, -2, 3, '#6f55c4', 1);
+      T.line(ctx, 8, -12, 8, 14, 3, '#6f55c4', 1);
+    } else if (tool.id === 'sponge') {
+      // 海绵：黄块 + 气孔 + 泡沫
+      T.box(ctx, -18, -28, 58, 56, 14, '#ffcf4a', { lw: 6 });
+      ctx.fillStyle = 'rgba(180,120,20,0.55)';
+      ctx.beginPath(); ctx.arc(2, -10, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(22, 4, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(10, 16, 3.4, 0, Math.PI * 2); ctx.fill();
+      T.disc(ctx, 34, -20, 10, '#ffffff', 2.5, 'rgba(53,35,26,0.35)');
+      T.disc(ctx, 28, -4, 6, '#fff3d6', 2, 'rgba(53,35,26,0.35)');
+    } else if (tool.id === 'bigGun') {
+      // 大水枪：粗枪身 + 大喇叭口
+      T.box(ctx, -22, -22, 72, 38, 12, '#39a8d8', { lw: 6.5 });
+      T.box(ctx, 46, -20, 34, 32, 9, '#fff3d6', { lw: 5.5 });
+      T.box(ctx, -16, 10, 28, 44, 11, '#2f6f8c', { lw: 6 });
+      T.disc(ctx, 18, 0, 8, '#ffe066', 3.5);
+    } else if (tool.id === 'hpGun') {
+      // 高压水枪：红机身 + 长枪管 + 握把
+      T.box(ctx, -18, -17, 56, 30, 10, '#d9564a', { lw: 6.5 });
+      T.box(ctx, 34, -9, 66, 14, 6, '#c9c2b8', { lw: 5.5 });
+      T.box(ctx, -10, 8, 24, 42, 10, '#4a3a30', { lw: 6 });
+      T.disc(ctx, 14, -2, 8, '#ffd25a', 3.5);
+    } else {
+      // 小水枪（初始）
+      T.box(ctx, -14, -16, 60, 28, 10, T.orange, { lw: 6 });
+      T.box(ctx, 38, -11, 28, 18, 7, '#fff3d6', { lw: 5 });
+      T.box(ctx, -12, 8, 24, 40, 10, '#3f8a80', { lw: 6 });
+    }
     ctx.restore();
 
-    // 水柱
-    if (spraying()) {
-      var tipX = gx + Math.cos(ang) * 68, tipY = gy + Math.sin(ang) * 68;
-      var px = G.pointer.x, py = G.pointer.y;
+    if (!spraying()) return;
+    var px = G.pointer.x, py = G.pointer.y;
+    var pulse = 1 + 0.10 * Math.sin(G.time * 30);
+
+    if (isDry) {
+      // 抹布 / 海绵： wiping 弧线 + 泡沫圈（不出水柱）
+      var dx0 = px - gx, dy0 = py - gy, ang0 = Math.atan2(dy0, dx0);
+      ctx.save();
+      ctx.translate(px, py); ctx.rotate(ang0 + Math.PI * 0.5);
+      ctx.strokeStyle = tool.id === 'sponge' ? 'rgba(255,240,190,0.92)' : 'rgba(220,210,255,0.9)';
+      ctx.lineWidth = 5; ctx.lineCap = 'round';
+      for (var w = 0; w < 3; w++) {
+        var off = (w - 1) * (tool.R * 0.5) + Math.sin(G.time * 24 + w) * 5;
+        ctx.beginPath();
+        ctx.arc(off, 0, tool.R * 0.62, -0.85, 0.85);
+        ctx.stroke();
+      }
+      ctx.restore();
+      if (tool.id === 'sponge') {
+        for (var b = 0; b < 4; b++) {
+          var ba = G.time * 6 + b * 1.6;
+          T.disc(ctx, px + Math.cos(ba) * tool.R * 0.55, py + Math.sin(ba * 1.3) * tool.R * 0.45, 5 + (b % 2) * 2.5, '#ffffff', 2.5, 'rgba(53,35,26,0.3)');
+        }
+      }
+    } else {
+      // 水柱（按工具区分粗细 / 强度）
+      var wOut = tool.id === 'bigGun' ? 44 : (tool.id === 'hpGun' ? 14 : 26);
+      var wIn = tool.id === 'bigGun' ? 26 : (tool.id === 'hpGun' ? 6 : 13);
       var dx = px - tipX, dy = py - tipY, len = Math.hypot(dx, dy) || 1;
       var nx = -dy / len, ny = dx / len;
       ctx.beginPath();
-      ctx.moveTo(tipX + nx * 8, tipY + ny * 8);
-      ctx.lineTo(px + nx * 30, py + ny * 30);
-      ctx.lineTo(px - nx * 30, py - ny * 30);
-      ctx.lineTo(tipX - nx * 8, tipY - ny * 8);
+      ctx.moveTo(tipX + nx * 7, tipY + ny * 7);
+      ctx.lineTo(px + nx * wOut, py + ny * wOut);
+      ctx.lineTo(px - nx * wOut, py - ny * wOut);
+      ctx.lineTo(tipX - nx * 7, tipY - ny * 7);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(255,255,255,0.42)'; ctx.fill();
+      ctx.fillStyle = tool.id === 'hpGun' ? 'rgba(200,240,255,0.55)' : 'rgba(255,255,255,0.42)';
+      ctx.fill();
       ctx.beginPath();
       ctx.moveTo(tipX + nx * 4, tipY + ny * 4);
-      ctx.lineTo(px + nx * 16, py + ny * 16);
-      ctx.lineTo(px - nx * 16, py - ny * 16);
+      ctx.lineTo(px + nx * wIn, py + ny * wIn);
+      ctx.lineTo(px - nx * wIn, py - ny * wIn);
       ctx.lineTo(tipX - nx * 4, tipY - ny * 4);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(150,220,250,0.85)'; ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.fillStyle = tool.id === 'hpGun' ? 'rgba(170,235,255,0.97)' : 'rgba(150,220,250,0.85)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = tool.id === 'hpGun' ? 4 : 5; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(tipX, tipY);
       ctx.quadraticCurveTo((tipX + px) / 2 + nx * 7, (tipY + py) / 2 + ny * 7, px, py);
       ctx.stroke();
-      // 落点水圈（屏幕半径 = BRUSH_R，特写时大小不变）
-      var pulse = 1 + 0.10 * Math.sin(G.time * 30);
-      T.disc(ctx, px, py, CFG.BRUSH_R * pulse, 'rgba(255,255,255,0.55)', 4.5, 'rgba(53,35,26,0.35)');
-      T.disc(ctx, px, py, CFG.BRUSH_R * 0.36 * pulse, '#ffffff', 0);
+      if (tool.id === 'hpGun') {
+        // 高压冲击：落点飞溅短线
+        ctx.strokeStyle = 'rgba(235,250,255,0.9)'; ctx.lineWidth = 3;
+        for (var hs = 0; hs < 5; hs++) {
+          var ha = G.time * 22 + hs * 1.3, hd = tool.R * (0.5 + 0.35 * ((hs * 3) % 2));
+          ctx.beginPath();
+          ctx.moveTo(px + Math.cos(ha) * hd * 0.55, py + Math.sin(ha) * hd * 0.55);
+          ctx.lineTo(px + Math.cos(ha) * hd, py + Math.sin(ha) * hd);
+          ctx.stroke();
+        }
+      }
     }
+    // 落点圈（屏幕半径 = 当前工具 R，特写时大小恒定）
+    T.disc(ctx, px, py, tool.R * pulse, 'rgba(255,255,255,0.42)', 4.5, tool.id === 'hpGun' ? 'rgba(201,72,63,0.55)' : 'rgba(53,35,26,0.35)');
+    T.disc(ctx, px, py, Math.max(4, tool.R * 0.34 * pulse), '#ffffff', 0);
   }
 
   /* ==================== 部位 UI（屏幕坐标） ==================== */
@@ -1117,16 +1291,39 @@
     var car = G.car;
     if (!car || G.state !== 'wash') return;
 
-    // 部位标签
+    // 部位标签（含当前部位污渍类型，提示该换什么工具）
     var st = car.stages[Math.min(G.stage, car.stages.length - 1)];
-    var pill = { x: 190, y: 284, w: 370, h: 62 };
+    var dType = stageDirtType(G.stage);
+    var dName = (CFG.dirtNames && CFG.dirtNames[dType]) || '';
+    var pill = { x: 172, y: 284, w: 406, h: 62 };
     T.box(ctx, pill.x + 4, pill.y + 5, pill.w, pill.h, 20, 'rgba(53,35,26,0.20)', { lw: 0 });
     T.box(ctx, pill.x, pill.y, pill.w, pill.h, 20, T.card, { lw: 5 });
     ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left'; ctx.fillStyle = T.ink; ctx.font = 'bold 30px ' + FONT;
-    ctx.fillText((G.stage + 1) + ' / ' + car.stages.length + '  ' + st.def.name, pill.x + 26, pill.y + pill.h / 2 + 1);
-    ctx.textAlign = 'right'; ctx.fillStyle = T.orange; ctx.font = 'bold 30px ' + FONT;
-    ctx.fillText(Math.round(Math.min(1, st.clean) * 100) + '%', pill.x + pill.w - 26, pill.y + pill.h / 2 + 1);
+    ctx.textAlign = 'left'; ctx.fillStyle = T.ink; ctx.font = 'bold 25px ' + FONT;
+    ctx.fillText((G.stage + 1) + '/' + car.stages.length + ' ' + st.def.name, pill.x + 22, pill.y + pill.h / 2 + 1);
+    ctx.fillStyle = T.ink2; ctx.font = 'bold 20px ' + FONT;
+    ctx.fillText('· ' + dName, pill.x + 22 + 150, pill.y + pill.h / 2 + 2);
+    ctx.textAlign = 'right'; ctx.fillStyle = T.orange; ctx.font = 'bold 29px ' + FONT;
+    ctx.fillText(Math.round(Math.min(1, st.clean) * 100) + '%', pill.x + pill.w - 22, pill.y + pill.h / 2 + 1);
+
+    // 当前工具对当前污渍的契合提示
+    var ct = curTool(), ce = toolEff(ct, dType);
+    var tipTxt = ct.name + ' · ' + dName + ' ×' + ce.toFixed(1);
+    T.box(ctx, 375 - 132, 450, 264, 32, 16, 'rgba(255,248,234,0.92)', { lw: 3.5 });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = ce >= 1.5 ? '#2f8f4e' : (ce < 0.8 ? '#c9483f' : T.ink);
+    ctx.font = 'bold 19px ' + FONT;
+    ctx.fillText(tipTxt, 375, 467);
+
+    // 污渍贴图还在下载时给个提示
+    if (!car.dirtReady) {
+      T.box(ctx, 375 - 150, 520, 300, 54, 22, T.card, { lw: 4.5 });
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = T.ink; ctx.font = 'bold 22px ' + FONT;
+      ctx.fillText('污渍贴图加载中…', 375, 548);
+      ctx.textBaseline = 'alphabetic';
+      return;
+    }
 
     // 4 个阶段圆点
     var n = car.stages.length;
@@ -1434,6 +1631,65 @@
     ctx.textBaseline = 'alphabetic';
   }
 
+  // M7：工具切换栏（右侧竖排）
+  function drawToolDock() {
+    if (G.shutter.active) return;
+    var list = CFG.tools || [];
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i], r = toolRect(i);
+      var owned = toolUnlocked(t.id), on = G.tool === t.id;
+      var sh = G.cards['tool_' + t.id] || 0, ox = sh > 0 ? Math.sin(sh * 90) * 4 : 0;
+      var x = r.x + ox, y = r.y, w = r.w, h = r.h;
+      ctx.save();
+      if (on) { ctx.translate(x + w / 2, y + h / 2); ctx.scale(1.05, 1.05); ctx.translate(-(x + w / 2), -(y + h / 2)); }
+      T.box(ctx, x + 3, y + 4, w, h, 16, 'rgba(53,35,26,0.22)', { lw: 0 });
+      T.box(ctx, x, y, w, h, 16, on ? '#fff8ea' : (owned ? T.card : '#d9c4a4'), { lw: on ? 5.5 : 4 });
+      if (on) {
+        ctx.save(); ctx.strokeStyle = t.color; ctx.lineWidth = 3.5;
+        T.rr(ctx, x + 4.5, y + 4.5, w - 9, h - 9, 12); ctx.stroke(); ctx.restore();
+      }
+      // 图标圆
+      T.disc(ctx, x + w / 2, y + 22, 16, owned ? t.color : '#b3a189', 3);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff8ea'; ctx.font = 'bold 18px ' + FONT;
+      ctx.fillText(t.glyph, x + w / 2, y + 23);
+      // 名称 / 未解锁价格
+      if (owned) {
+        ctx.fillStyle = T.ink; ctx.font = 'bold 15px ' + FONT;
+        ctx.fillText(t.name, x + w / 2, y + 48);
+      } else {
+        ctx.fillStyle = '#7a6148'; ctx.font = 'bold 14px ' + FONT;
+        var pt = t.price >= 10000 ? ('¥' + (t.price / 10000) + '万') : ('¥' + t.price);
+        ctx.fillText(pt, x + w / 2, y + 48);
+      }
+      ctx.restore();
+      ctx.textBaseline = 'alphabetic';
+    }
+  }
+
+  function tapTool(t) {
+    if (toolUnlocked(t.id)) {
+      if (G.tool === t.id) return;
+      G.tool = t.id;
+      SFX.coin();
+      saveGame();
+      G.pops.push({ x: 375, y: 560, vy: -40, life: 0.9, max: 0.9, text: '换上 ' + t.name + ' · ' + t.tip, size: 26, color: '#fff3d6' });
+      return;
+    }
+    if (G.money >= t.price) {
+      G.money -= t.price;
+      G.toolsOwned[t.id] = true;
+      G.tool = t.id;
+      SFX.buy();
+      saveGame();
+      G.pops.push({ x: 375, y: 560, vy: -40, life: 1.1, max: 1.1, text: '解锁 ' + t.name + '！' + t.tip, size: 28, color: '#ffd25a' });
+    } else {
+      G.cards['tool_' + t.id] = 0.28;
+      SFX.deny();
+      G.pops.push({ x: 375, y: 560, vy: -40, life: 0.9, max: 0.9, text: '金币不足，解锁 ' + t.name + ' 需 ¥' + fmtInt(t.price), size: 24, color: '#ffb0a0' });
+    }
+  }
+
   // 连锁加盟确认弹窗
   function drawRebirthModal() {
     if (!G.rebirthModal) return;
@@ -1681,6 +1937,7 @@
     drawParticles('screen');
     drawPops();
     drawStageUI();
+    drawToolDock();
     drawSwitchBtn();
     drawRebirthBtn();
     drawShutter();
@@ -1734,6 +1991,11 @@
 
     // 换店按钮
     if (pointIn(p, switchBtnRect())) { switchStore(); return; }
+    // 工具切换栏（右侧竖排，先于面板/擦洗判定）
+    var toolList = CFG.tools || [];
+    for (var tl = 0; tl < toolList.length; tl++) {
+      if (pointIn(p, toolRect(tl))) { tapTool(toolList[tl]); return; }
+    }
     // 连锁加盟按钮（第 4 章开放）
     if (G.chapter >= ((CFG.rebirth && CFG.rebirth.unlockChapter) || 3) && pointIn(p, rebirthRect())) {
       G.rebirthModal = true; SFX.coin(); return;
@@ -1833,6 +2095,7 @@
     G.money = 0; G.cum = 0; G.carsWashed = 0;
     for (var k in G.L) if (G.L.hasOwnProperty(k)) G.L[k] = 0;
     G.chapter = 0; G.chapterBase = 0; G.chapterDone = false; G.bannerT = 0; G.openBannerT = 0; G.page = 0;
+    G.tool = 'smallGun'; G.toolsOwned = { smallGun: true };
     G.car = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
     G.cam = fullView(); G.camAnim = null; G.parts.length = 0; G.pops.length = 0; G.resetArm = 0;
     G.cards = {};
@@ -1873,7 +2136,9 @@
     xpNeed: xpNeed, addXp: addXp, skillLv: skillLv, skillCost: skillCost, starMult: starMult, masteryMult: masteryMult,
     manualSpeed: manualSpeed, enterTime: enterTime, leaveTime: leaveTime, upgradeCostRaw: upgradeCost,
     tryBuySkill: tryBuySkill, doRebirth: doRebirth, skillRect: skillRect, rebirthRect: rebirthRect,
-    rebirthConfirmRect: rebirthConfirmRect, rebirthCancelRect: rebirthCancelRect, vehNo: vehNo
+    rebirthConfirmRect: rebirthConfirmRect, rebirthCancelRect: rebirthCancelRect, vehNo: vehNo,
+    curTool: curTool, toolById: toolById, toolRect: toolRect, tapTool: tapTool, toolEff: toolEff,
+    stageDirtType: stageDirtType, ensureCarDirt: ensureCarDirt, toolUnlocked: toolUnlocked
   };
 
   var last = 0;

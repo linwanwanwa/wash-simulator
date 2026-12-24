@@ -53,12 +53,12 @@ WASH.CFG = {
 
   // 全部升级：成本 = base × 2^等级（第 3 章新增 3 项；传送带满级 23 级）
   upgrades: [
-    { id: 'gun',    name: '高压水枪', glyph: '水', color: '#2f9bff', base: 20,  effect: '手动擦除速度 +20%/级' },
-    { id: 'sponge', name: '海绵',     glyph: '绵', color: '#ffb020', base: 30,  effect: '单块收益 +15%/级' },
+    { id: 'gun',    name: '水压增压', glyph: '压', color: '#2f9bff', base: 20,  effect: '手动擦除速度 +20%/级' },
+    { id: 'sponge', name: '细活手艺', glyph: '艺', color: '#ffb020', base: 30,  effect: '单块收益 +15%/级' },
     { id: 'towel',  name: '吸水毛巾', glyph: '巾', color: '#2fbf71', base: 60,  effect: '结算收益 +15%/级' },
-    { id: 'sign',   name: '招牌',     glyph: '牌', color: '#b06bff', base: 100, effect: '全局小费 +8%/级' },
+    { id: 'sign',   name: '招牌', glyph: '牌', color: '#b06bff', base: 100, effect: '全局小费 +8%/级' },
     { id: 'pot',    name: '泡沫喷壶', glyph: '泡', color: '#39a8d8', base: 400, effect: '自动软化 +0.4 块/秒' },
-    { id: 'wax',    name: '车蜡',     glyph: '蜡', color: '#e8a020', base: 800, effect: '完美奖励 +20%/级' },
+    { id: 'wax',    name: '车蜡', glyph: '蜡', color: '#e8a020', base: 800, effect: '完美奖励 +20%/级' },
     { id: 'auto',   name: '学徒',     glyph: '徒', color: '#6fae3d', base: 500, effect: '自动擦除 +0.5 块/秒' },
     { id: 'renov',  name: '装修',     glyph: '装', color: '#d9564a', base: 2500, effect: '全局小费 +12%/级' },
     { id: 'brush',  name: '自动滚刷', glyph: '刷', color: '#7a5cff', base: 25000, effect: '自动擦除 +2.5 块/秒' },
@@ -66,6 +66,19 @@ WASH.CFG = {
     { id: 'member', name: '会员卡',   glyph: '卡', color: '#c9483f', base: 60000, effect: '全局小费 +15%/级' },
     { id: 'chain',  name: '连锁招牌', glyph: '链', color: '#8a5a2b', base: 150000, effect: '全局小费 +20%/级' }
   ],
+
+  // ===== M7：手持工具（可随时切换；小水枪为初始工具，其余金币解锁） =====
+  // R：特写时屏幕上的刷子半径（像素，恒定）；power：基础擦除倍率；eff：对 4 种污渍的契合倍率
+  tools: [
+    { id: 'rag',      name: '抹布',     glyph: '布', color: '#8a6fd8', R: 28, power: 1.25, price: 6000,  eff: { dry: 0.8, wet: 0.9, sticky: 2.0, dust: 0.7 }, tip: '鸟粪/树胶克星' },
+    { id: 'sponge',   name: '海绵',     glyph: '绵', color: '#ffb020', R: 34, power: 0.85, price: 600,   eff: { dry: 1.1, wet: 0.9, sticky: 1.8, dust: 0.7 }, tip: '起泡去粘，鸟粪树胶好用' },
+    { id: 'smallGun', name: '小水枪',   glyph: '枪', color: '#2f9bff', R: 36, power: 1.00, price: 0,     eff: { dry: 1.0, wet: 0.9, sticky: 0.6, dust: 0.9 }, tip: '免费初始，打湿一切' },
+    { id: 'bigGun',   name: '大水枪',   glyph: '大', color: '#39a8d8', R: 58, power: 0.62, price: 2500,  eff: { dry: 1.6, wet: 0.8, sticky: 0.7, dust: 1.8 }, tip: '范围大，干泥灰尘一冲就掉' },
+    { id: 'hpGun',    name: '高压水枪', glyph: '压', color: '#d9564a', R: 40, power: 1.45, price: 25000, eff: { dry: 1.3, wet: 1.7, sticky: 0.8, dust: 1.2 }, tip: '专冲湿泥油污，速度最快' }
+  ],
+  // 四段部位对应的污渍类型（与预渲染贴图 front/side/top/back 一一对应）
+  stageDirt: ['dry', 'wet', 'sticky', 'dust'],
+  dirtNames: { dry: '干泥', wet: '湿泥油污', sticky: '鸟粪树胶', dust: '灰尘膜' },
 
   // 老板等级：洗一辆车得「车型编号」点经验（三轮车 1 … 消防车 13），升到下一级需要 30 × 1.18^(L−1) 经验，每级 +1 技能点
   boss: { xpBase: 30, xpPow: 1.18 },
@@ -102,8 +115,8 @@ WASH.CFG = {
   VIEW_FADE_T: 0.22,  // 机位贴图交叉淡入时长（秒）
   STAGE_DONE_HOLD: 0.45, // 部位洗净后的停顿
 
-  // 泥渍统计：用 1/STAT_K 缩略图采样脏像素，进度 = 1 − 剩余脏像素 / 初始脏像素
-  STAT_K: 5,          // 缩略采样比例
+  // 泥渍统计：用 1/STAT_K 缩略图采样脏像素，进度 = 1 − 剩余脏像素 / 初始脏像素（贴图为 825×625，K=7 → 118×90 采样）
+  STAT_K: 7,          // 缩略采样比例
   STAT_EVERY: 0.07,   // 每隔多少秒重新统计一次
 
   // 卷帘门场景切换动画时长（秒）
