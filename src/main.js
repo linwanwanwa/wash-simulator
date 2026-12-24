@@ -1102,7 +1102,36 @@
       // 部位特写：只画当前部位的污渍贴图（与该机位车身图同框对齐），已洗净的部位不再显示
       var st = car.stages[G.stage];
       if (st && st.mud && !st.wiped && (!G._viewFade || fadeP <= 0.45)) {
-        ctx.drawImage(st.mud.canvas, -showView.ax / showView.px * s, -showView.ay / showView.px * s, showView.iw / showView.px * s, showView.ih / showView.px * s);
+        var svx = -showView.ax / showView.px * s, svy = -showView.ay / showView.px * s, svw = showView.iw / showView.px * s, svh = showView.ih / showView.px * s;
+        ctx.drawImage(st.mud.canvas, svx, svy, svw, svh);
+        // 进度 ≥85%（当前部位，或最后一段时整车 ≥85%）→ 把剩余污渍染成黄色闪烁高亮，方便找漏掉的边角
+        var hiZone = st.clean >= 0.85 || (G.stage === car.stages.length - 1 && car.clean >= 0.85);
+        if (G.state === 'wash' && G.stagePhase === 'work' && hiZone && !st.done) {
+          var hlC = st._hl;
+          if (!hlC) {
+            hlC = document.createElement('canvas');
+            hlC.width = st.mud.canvas.width; hlC.height = st.mud.canvas.height;
+            st._hl = hlC; st._hlVer = -1;
+          }
+          if (st._hlVer !== st.mud.ver) {
+            var hx = hlC.getContext('2d');
+            hx.globalCompositeOperation = 'source-over';
+            hx.clearRect(0, 0, hlC.width, hlC.height);
+            hx.drawImage(st.mud.canvas, 0, 0);
+            hx.globalCompositeOperation = 'source-in';
+            hx.fillStyle = '#ff4fd8';
+            hx.fillRect(0, 0, hlC.width, hlC.height);
+            hx.globalCompositeOperation = 'source-over';
+            st._hlVer = st.mud.ver;
+          }
+          var hPulse = 0.42 + 0.34 * Math.sin(G.time * 7);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0.2, Math.min(0.9, hPulse));
+          ctx.shadowColor = 'rgba(255,120,235,0.95)';
+          ctx.shadowBlur = 16;
+          ctx.drawImage(hlC, svx, svy, svw, svh);
+          ctx.restore();
+        }
       }
       // 金泥块：污渍上的金色闪星提示（擦掉后消失）
       if (st && G.state === 'wash' && !st.wiped) {
@@ -1314,6 +1343,15 @@
     ctx.fillStyle = ce >= 1.5 ? '#2f8f4e' : (ce < 0.8 ? '#c9483f' : T.ink);
     ctx.font = 'bold 19px ' + FONT;
     ctx.fillText(tipTxt, 375, 467);
+    // 进度 ≥85% 时的剩余污渍高亮提示
+    var hiHint = !st.done && (st.clean >= 0.85 || (G.stage === car.stages.length - 1 && car.clean >= 0.85));
+    if (hiHint && G.stagePhase === 'work') {
+      ctx.font = 'bold 20px ' + FONT;
+      ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = T.ink;
+      ctx.strokeText('剩余污渍已高亮', 375, 506);
+      ctx.fillStyle = '#ffd25a';
+      ctx.fillText('剩余污渍已高亮', 375, 506);
+    }
 
     // 污渍贴图还在下载时给个提示
     if (!car.dirtReady) {

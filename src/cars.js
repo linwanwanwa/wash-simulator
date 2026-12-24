@@ -146,7 +146,7 @@ window.WASH = window.WASH || {};
     c.width = rec.w; c.height = rec.h;
     var x = c.getContext('2d');
     x.drawImage(rec.image, 0, 0, rec.w, rec.h);
-    return { canvas: c, ctx: x, view: viewKey, ax: rec.ax, ay: rec.ay, K: DIRT_K, w: rec.w, h: rec.h };
+    return { canvas: c, ctx: x, view: viewKey, ax: rec.ax, ay: rec.ay, K: DIRT_K, w: rec.w, h: rec.h, ver: 0 };
   };
   // 贴图加载失败太久时的兜底：空白污渍 canvas（阶段直接算干净，不至于卡死流程）
   W.createBlankDirt = function (id, viewKey) {
@@ -154,7 +154,7 @@ window.WASH = window.WASH || {};
     var rec = dm && dm[viewKey];
     var c = document.createElement('canvas');
     c.width = rec ? rec.w : 825; c.height = rec ? rec.h : 625;
-    return { canvas: c, ctx: c.getContext('2d'), view: viewKey, ax: rec ? rec.ax : 412.5, ay: rec ? rec.ay : 404.55, K: DIRT_K, w: c.width, h: c.height };
+    return { canvas: c, ctx: c.getContext('2d'), view: viewKey, ax: rec ? rec.ax : 412.5, ay: rec ? rec.ay : 404.55, K: DIRT_K, w: c.width, h: c.height, ver: 0 };
   };
   // 直接按纹理像素擦除（自动清洗扫掠用）
   W.eraseDirtTex = function (mud, tx, ty, rTex, strength) {
@@ -169,6 +169,7 @@ window.WASH = window.WASH || {};
     m.fillStyle = g;
     m.beginPath(); m.arc(tx, ty, rTex, 0, Math.PI * 2); m.fill();
     m.restore();
+    mud.ver = (mud.ver || 0) + 1;
   };
   // 按车身局部坐标 (lx, ly) 擦除（radiusLocal 为车身局部单位半径）
   W.eraseDirt = function (mud, lx, ly, radiusLocal, strength) {
@@ -273,6 +274,7 @@ window.WASH = window.WASH || {};
   W.clearDirt = function (mud) {
     var m = mud.ctx || (mud.ctx = mud.canvas.getContext('2d'));
     m.clearRect(0, 0, mud.canvas.width, mud.canvas.height);
+    mud.ver = (mud.ver || 0) + 1;
   };
   // 金泥块标记：在污渍贴图上叠一层金色油膜闪点（保持 ×4 收益的视觉提示）
   W.paintGoldDirt = function (mud, blocks) {
