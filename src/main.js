@@ -21,6 +21,7 @@
     var base = WASH.RES_BASE || '';
     for (var i = 0; i < ids.length; i++) {
       var im = new Image();
+      if (/^https?:/i.test(base)) im.crossOrigin = 'anonymous';
       im.src = base + 'assets/tools_ui/' + ids[i] + '.webp?v=m12r2';
       // 多源兜底：某个源加载失败就换下一个（小程序端没有 WASH_ASSET_BASES，不启用）
       if (window.WASH_ASSET_BASES) im.onerror = function () {

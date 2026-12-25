@@ -67,6 +67,8 @@ window.WASH = window.WASH || {};
   var _lazy = {};
   function _regLazy(id, im, url) {
     im.decoding = 'async';
+    // CDN 多源加载的贴图是跨域的：必须带 CORS 取图，否则画到离屏 canvas 后 getImageData（污渍像素统计）会被判 tainted
+    if (/^https?:/i.test(url)) im.crossOrigin = 'anonymous';
     if (typeof window !== 'undefined' && window.WASH_ASSET_BASES) {
       var tries = 0, cur = url;
       im.onerror = function () {

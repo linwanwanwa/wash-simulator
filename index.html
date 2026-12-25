@@ -181,11 +181,15 @@
 (function () {
   var VER = 'm12r2';
   var BASES = [
-    'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@main/',
-    'https://cdn.jsdmirror.com/gh/linwanwanwa/wash-simulator@main/',
-    'https://testingcf.jsdelivr.net/gh/linwanwanwa/wash-simulator@main/',
+    'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m12r2/',
+    'https://cdn.jsdmirror.com/gh/linwanwanwa/wash-simulator@m12r2/',
+    'https://testingcf.jsdelivr.net/gh/linwanwanwa/wash-simulator@m12r2/',
     'https://linwanwanwa.github.io/wash-simulator/'
   ];
+  /* 本地调试（127.0.0.1 / localhost）：直接读本地文件，不去拉 CDN 上的线上版本 */
+  if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+    BASES = [new URL('./', location.href).href];
+  }
   window.WASH_ASSET_BASES = BASES;
   var FILES = ['config.js', 'theme.js', 'sfx.js', 'cars.js', 'garage_wang.js', 'main.js'];
   function loadOne(name) {
