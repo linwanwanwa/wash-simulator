@@ -43,7 +43,7 @@ window.WASH = window.WASH || {};
   // 资源根路径：按 cars.js 自身位置推算（index.html 在 wash/、harness.html 在 wash/_shot/ 都能用）
   var _resBase = '';
   (function () { var sc = document.currentScript; if (sc && sc.src) _resBase = sc.src.replace(/src\/cars\.js(\?.*)?$/, ''); })();
-  var ASSET_VER = 'm10r9';   // 贴图缓存版本（与 index.html 的 ?v= 同步递增）
+  var ASSET_VER = 'm12r1';   // 贴图缓存版本（与 index.html 的 ?v= 同步递增）
   // 贴图地址：优先用 WASH.EMBED_IMG 里的内嵌 data URI（单文件 / 打包版），否则走 assets/cars3d/*.webp
   // （WebP 带 alpha，同样画质下体积约为 PNG 的 1/4~1/5，手机流量加载快得多）
   function _assetUrl(id, key) {
@@ -60,11 +60,11 @@ window.WASH = window.WASH || {};
     return im;
   }
   var CAR3D = {
-    sedanA:   { img: _resBase + 'assets/cars3d/sedanA_q34.png',   iw: 1360, ih: 720, px: 2.5, ax: 680.0, ay: 631.5 },
-    sedanB:   { img: _resBase + 'assets/cars3d/sedanB_q34.png',   iw: 1314, ih: 694, px: 2.5, ax: 656.6, ay: 588.4 },
-    sedanC:   { img: _resBase + 'assets/cars3d/sedanC_q34.png',   iw: 1324, ih: 544, px: 2.5, ax: 661.9, ay: 440.1 },
-    scooter:  { img: _resBase + 'assets/cars3d/scooter_q34.png',  iw: 966,  ih: 671, px: 2.5, ax: 482.9, ay: 585.7 },
-    tricycle: { img: _resBase + 'assets/cars3d/tricycle_q34.png', iw: 1167, ih: 686, px: 2.5, ax: 583.2, ay: 588.6 },
+    sedanA:   { img: _resBase + 'assets/cars3d/sedanA_q34.png',   iw: 872, ih: 473, px: 1.7117, ax: 427.0, ay: 359.0 },
+    sedanB:   { img: _resBase + 'assets/cars3d/sedanB_q34.png',   iw: 1064, ih: 693, px: 2.014, ax: 521.0, ay: 555.0 },
+    sedanC:   { img: _resBase + 'assets/cars3d/sedanC_q34.png',   iw: 1112, ih: 458, px: 2.1828, ax: 548.0, ay: 314.0 },
+    scooter:  { img: _resBase + 'assets/cars3d/scooter_q34.png',  iw: 474, ih: 365, px: 1.5225, ax: 242.0, ay: 304.0 },
+    tricycle: { img: _resBase + 'assets/cars3d/tricycle_q34.png', iw: 628, ih: 462, px: 1.585, ax: 305.0, ay: 378.0 },
     van:      { img: _resBase + 'assets/cars3d/van_q34.png',      iw: 1408, ih: 756, px: 2.5, ax: 703.8, ay: 646.4 },
     suv:      { img: _resBase + 'assets/cars3d/suv_q34.png',      iw: 1419, ih: 759, px: 2.5, ax: 709.5, ay: 649.3 },
     sport:    { img: _resBase + 'assets/cars3d/sport_q34.png',    iw: 1357, ih: 562, px: 2.5, ax: 678.4, ay: 454.9 },

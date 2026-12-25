@@ -111,7 +111,7 @@
   <div class="t2">横屏全屏玩更顺手</div>
   <button id="rotBtn">仍要竖屏玩</button>
 </div>
-<script>try{if(new URLSearchParams(location.search).get('demo')==='real')window.WASH_FORCE_VEH='sedanA';}catch(e){}</script>
+<script>try{var _q=new URLSearchParams(location.search);if(_q.get('demo')==='real')window.WASH_FORCE_VEH='sedanA';if(_q.get('veh'))window.WASH_FORCE_VEH=_q.get('veh');}catch(e){}</script>
 <script>
 (function () {
   var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (document.documentElement.ontouchstart !== undefined);
@@ -173,11 +173,11 @@
   setTimeout(function () { clearInterval(t); hide(); }, 15000);
 })();
 </script>
-<script src="src/config.js?v=m11r1"></script>
-<script src="src/theme.js?v=m11r1"></script>
-<script src="src/sfx.js?v=m11r1"></script>
-<script src="src/cars.js?v=m11r1"></script>
-<script src="src/garage_wang.js?v=m11r1"></script>
-<script src="src/main.js?v=m11r1"></script>
+<script src="src/config.js?v=m12r1"></script>
+<script src="src/theme.js?v=m12r1"></script>
+<script src="src/sfx.js?v=m12r1"></script>
+<script src="src/cars.js?v=m12r1"></script>
+<script src="src/garage_wang.js?v=m12r1"></script>
+<script src="src/main.js?v=m12r1"></script>
 </body>
 </html>
