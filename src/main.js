@@ -176,6 +176,18 @@
     if (!m || !m.w || !m.h) return null;
     return { w: m.w / 5 * WASH.SPRITE_S, h: m.h / 5 * WASH.SPRITE_S };
   }
+  // 车底锚点距贴图顶部的世界距离（用于「车顶不顶到胶囊行」约束）
+  function viewAnchorY(stage) {
+    if (!G.car) return 0;
+    if (stage < 0) {
+      var q = WASH.CAR3D && WASH.CAR3D[G.car.veh.id];
+      return q && q.ay ? q.ay / q.px : 0;
+    }
+    var key = WASH.STAGE_VIEW_KEYS[stage];
+    var m = WASH.STAGE_VIEW_META && WASH.STAGE_VIEW_META[G.car.veh.id];
+    m = m && m[key];
+    return m && m.ay ? m.ay / 5 * WASH.SPRITE_S : 0;
+  }
   function camAt(stage) {
     var z = stageZ0(stage);
     var cy = stageCy(stage);
@@ -184,7 +196,11 @@
       var zFit = Math.min((cy - 158) / vb.h, (scW() - 40) / vb.w);
       if (zFit > 0.8 && z > zFit) z = zFit;
     }
+    var zBase = z;
     z *= zoomClamp(G.zoomUser || 1, stage);
+    // 镜头别太压底：车顶（锚点上方 ayW）至少留在 y=158 以下；车太高时把车整体往下让一点
+    var ayW = viewAnchorY(stage);
+    if (ayW) cy = Math.max(cy, 158 + ayW * zBase);
     var car = G.car;
     var wx = car ? car.x : CFG.CAR_X, wy = car ? car.y : CFG.FLOOR_Y;
     return { x: wx, y: wy - (cy - CAM_AY) / z, z: z };
@@ -929,19 +945,19 @@
 
     // 吊灯暖光（光晕 + 光锥）
     ctx.save();
-    var cone = ctx.createLinearGradient(0, 528, 0, FLOOR_TOP);
+    var cone = ctx.createLinearGradient(0, 542, 0, FLOOR_TOP);
     cone.addColorStop(0, 'rgba(255,230,150,0.30)');
     cone.addColorStop(1, 'rgba(255,230,150,0.02)');
     ctx.fillStyle = cone;
     ctx.beginPath();
-    ctx.moveTo(538, 530); ctx.lineTo(594, 530); ctx.lineTo(720, FLOOR_TOP); ctx.lineTo(420, FLOOR_TOP);
+    ctx.moveTo(538, 544); ctx.lineTo(594, 544); ctx.lineTo(720, FLOOR_TOP); ctx.lineTo(420, FLOOR_TOP);
     ctx.closePath(); ctx.fill();
-    var lg = ctx.createRadialGradient(566, 534, 4, 566, 534, 190);
+    var lg = ctx.createRadialGradient(566, 548, 4, 566, 548, 190);
     lg.addColorStop(0, 'rgba(255,232,150,0.75)');
     lg.addColorStop(0.4, 'rgba(255,226,130,0.28)');
     lg.addColorStop(1, 'rgba(255,226,130,0)');
     ctx.fillStyle = lg;
-    ctx.beginPath(); ctx.arc(566, 534, 190, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(566, 548, 190, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
     // 墙裙（木护墙板）
@@ -1008,45 +1024,45 @@
   }
 
   function drawSignAndLamp(p) {
-    // M10 横版：横屏视野变矮，墙饰整体下移到车顶上方（世界 y 464..556）
-    T.line(ctx, 96, CFG.HUD_H, 118, 472, 5, T.ink, 3);
-    T.line(ctx, 256, CFG.HUD_H, 236, 472, 5, T.ink, 3);
+    // M10 横版 v2：镜头抬正后墙面可见顶部上移到世界 y≈476，墙饰再下移 14 以免被顶栏切掉
+    T.line(ctx, 96, CFG.HUD_H, 118, 486, 5, T.ink, 3);
+    T.line(ctx, 256, CFG.HUD_H, 236, 486, 5, T.ink, 3);
     ctx.save();
-    ctx.translate(176, 508); ctx.rotate(-0.035); ctx.translate(-176, -508);
-    T.box(ctx, 38, 470, 276, 88, 16, p.signBg, { lw: 7 });
+    ctx.translate(176, 522); ctx.rotate(-0.035); ctx.translate(-176, -522);
+    T.box(ctx, 38, 484, 276, 88, 16, p.signBg, { lw: 7 });
     ctx.save();
     ctx.strokeStyle = p.signFg; ctx.globalAlpha = 0.75; ctx.lineWidth = 3;
-    T.rr(ctx, 48, 476, 252, 64, 10); ctx.stroke();
+    T.rr(ctx, 48, 490, 252, 64, 10); ctx.stroke();
     ctx.restore();
     ctx.fillStyle = p.signFg; ctx.font = 'bold 42px ' + FONT;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(p.name, 174, 509);
-    T.disc(ctx, 54, 508, 5, p.signFg, 0);
-    T.disc(ctx, 294, 508, 5, p.signFg, 0);
+    ctx.fillText(p.name, 174, 523);
+    T.disc(ctx, 54, 522, 5, p.signFg, 0);
+    T.disc(ctx, 294, 522, 5, p.signFg, 0);
     ctx.restore();
     ctx.textBaseline = 'alphabetic';
 
-    T.line(ctx, 566, CFG.HUD_H, 566, 478, 6, T.ink, 4);
+    T.line(ctx, 566, CFG.HUD_H, 566, 492, 6, T.ink, 4);
     T.paint(ctx, function () {
       ctx.beginPath();
-      ctx.moveTo(520, 524); ctx.lineTo(542, 476); ctx.lineTo(590, 476); ctx.lineTo(612, 524);
+      ctx.moveTo(520, 538); ctx.lineTo(542, 490); ctx.lineTo(590, 490); ctx.lineTo(612, 538);
       ctx.closePath();
     }, '#3f8a80', 6.5);
-    T.disc(ctx, 566, 530, 13, '#ffe066', 4.5);
+    T.disc(ctx, 566, 544, 13, '#ffe066', 4.5);
   }
 
   function drawPoster(p) {
     ctx.save();
-    ctx.translate(674, 512); ctx.rotate(0.035); ctx.translate(-674, -512);
-    T.box(ctx, 626, 464, 92, 96, 8, p.poster.bg, { lw: 5.5 });
+    ctx.translate(674, 526); ctx.rotate(0.035); ctx.translate(-674, -526);
+    T.box(ctx, 626, 478, 92, 96, 8, p.poster.bg, { lw: 5.5 });
     ctx.strokeStyle = 'rgba(53,35,26,0.4)'; ctx.lineWidth = 2;
-    for (var yy = 472; yy < 552; yy += 11) {
+    for (var yy = 486; yy < 566; yy += 11) {
       ctx.beginPath(); ctx.moveTo(634, yy); ctx.lineTo(712, yy); ctx.stroke();
     }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = T.ink; ctx.font = 'bold 22px ' + FONT; ctx.fillText(p.poster.title, 672, 490);
-    ctx.fillStyle = T.red; ctx.font = 'bold 30px ' + FONT; ctx.fillText(p.poster.price, 672, 517);
-    ctx.fillStyle = T.ink2; ctx.font = 'bold 14px ' + FONT; ctx.fillText(p.poster.sub, 672, 544);
+    ctx.fillStyle = T.ink; ctx.font = 'bold 22px ' + FONT; ctx.fillText(p.poster.title, 672, 504);
+    ctx.fillStyle = T.red; ctx.font = 'bold 30px ' + FONT; ctx.fillText(p.poster.price, 672, 531);
+    ctx.fillStyle = T.ink2; ctx.font = 'bold 14px ' + FONT; ctx.fillText(p.poster.sub, 672, 558);
     ctx.restore();
     ctx.textBaseline = 'alphabetic';
   }
