@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download package
         run: |
-          URL="https://aka.doubaocdn.com/s/2KtfvB9Tza"
+          URL="https://aka.doubaocdn.com/s/5rhTVQbtWq"
           ok=0
           for i in 1 2 3; do
             if curl -4 -L --fail --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors -o /tmp/pkg.zip "$URL"; then ok=1; break; fi
@@ -34,10 +34,11 @@ jobs:
           cp -r "$SRC/assets" ./assets
           cp -r "$SRC/src" ./src
           cp "$SRC/index.html" ./index.html
+          cp "$SRC/manifest.json" ./manifest.json
           cp "$SRC/README.md" ./README.md
           ls assets/cars3d | wc -l
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "fix: M10 横版车辆镜头抬正（车居中、墙饰下移 14，版本 m10r2）" || echo "nothing to commit"
+          git commit -m "feat: M10r3 手机端横屏全屏（manifest + 首次触摸全屏锁横屏 + 竖屏横握引导）" || echo "nothing to commit"
           git push
