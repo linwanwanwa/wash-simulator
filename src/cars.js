@@ -44,7 +44,7 @@ window.WASH = window.WASH || {};
   var _resBase = '';
   (function () { var sc = document.currentScript; if (sc && sc.src) _resBase = sc.src.replace(/src\/cars\.js(\?.*)?$/, ''); })();
   W.RES_BASE = _resBase;   // 给 main.js 的工具图标等其它资源拼地址用
-  var ASSET_VER = 'm12r1';   // 贴图缓存版本（贴图有改动才递增；脚本 / 页面改动只改 index.html 的 VER 与 sw.js 的 APP_VER）
+  var ASSET_VER = 'm13';   // 贴图缓存版本（贴图有改动才递增；脚本 / 页面改动只改 index.html 的 VER 与 sw.js 的 APP_VER）
   // 贴图地址：优先用 WASH.EMBED_IMG 里的内嵌 data URI（单文件 / 打包版），否则走 assets/cars3d/*.webp
   // （WebP 带 alpha，同样画质下体积约为 PNG 的 1/4~1/5，手机流量加载快得多）
   function _assetUrl(id, key) {
