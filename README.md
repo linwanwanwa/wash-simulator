@@ -92,6 +92,8 @@
 
 - 纯静态：原生 JS + Canvas 2D + WebAudio 合成音，无框架、无网络请求、无外部依赖。
 - 只用 Pointer Events（触摸 / 鼠标通用），支持 `viewport-fit=cover` 与刘海屏安全区。
+- **加速加载（m12r2）**：脚本与贴图走 jsDelivr 镜像多源兜底（`cdn.jsdelivr.net → cdn.jsdmirror.com → testingcf.jsdelivr.net → GitHub Pages`，index.html 里的 `WASH_ASSET_BASES`，某个源 7 秒没回来或失败自动换下一个），并用 Service Worker（`sw.js`）把脚本 / 贴图缓存到本地，第二次打开起直接读本地。
+  发版规则：页面 / 脚本改动只递增 `index.html` 的 `VER` 与 `sw.js` 的 `APP_VER`（旧 app 缓存自动清）；贴图有改动才递增 `cars.js` 的 `ASSET_VER` + `sw.js` 的 `ASSET_VER`（旧图缓存自动清，不改贴图时老玩家不用重下）。
 - 车辆贴图为三渲二预渲染全分辨率 **WebP**（带 alpha，`assets/cars3d/`），每车 5 张车身图：主视图 q34 + 四段机位 front / side / top / back（2× 高清、按车身裁剪），另加 5 张污渍图；15 辆车全部 WebP 合计约 **6.7MB**（原 PNG 约 15.7MB）。
 - **贴图懒加载**：启动时不下载任何贴图；某辆车要出场时才拉这辆车的 5 张车身图 + 5 张污渍图（普通车约 420KB，飞机/游艇约 600~680KB），当前章节其余车型在空闲 1.5 秒后后台补下载。进章节/换车后再也不用等全部车辆下完。
 
@@ -99,6 +101,7 @@
 
 ```
 index.html          入口页（横版 1334×750 等比缩放）
+sw.js               Service Worker：本地缓存脚本 / 贴图（离线可玩）
 src/
   config.js         数值配置（章节 / 车型 / 升级 / 手感 / 店铺加成）
   theme.js          配色与手绘风绘制工具

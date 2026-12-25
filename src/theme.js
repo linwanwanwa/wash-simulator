@@ -145,6 +145,125 @@ window.WASH = window.WASH || {};
     ctx.restore();
   }
 
+  /* ===== 方案 A「暖木搪瓷 · 老店新牌」配色与绘制助手 ===== */
+  T.A = {
+    woodTop: '#80532f', woodMid: '#6b4427', woodBot: '#59371e', woodEdge: '#4a2e1b', brass: '#d9a441',
+    cream: '#fff6e2', cream2: '#f8eed9', cream3: '#f3e5cb', card: '#fffaf0', soft: '#f1e0c3', sand: '#f0e0c5',
+    ink: '#3a2417', ink2: '#6f5440', ink3: '#8a6a4e', mute: '#96795a',
+    b1: '#4a2e1b', b2: '#6b4a30', b3: '#7b5638', b4: '#a17c56',
+    org: '#d24f2d', orgHi: '#ee7846', orgLo: '#c9431f', orgEdge: '#7a2c16',
+    amber: '#f2a544', amberLo: '#de7c2c', amberEdge: '#8a4a18',
+    teal: '#2e8b84', tealHi: '#47b3a6', tealEdge: '#1f635e',
+    gold: '#f2c14b', goldEdge: '#8a5a18'
+  };
+
+  function aShadow(ctx, x, y, w, h, r, dy, color) {
+    ctx.save(); rr(ctx, x, y + (dy === undefined ? 3 : dy), w, h, r);
+    ctx.fillStyle = color || 'rgba(53,32,18,0.42)'; ctx.fill(); ctx.restore();
+  }
+
+  // 搪瓷牌：底部硬影 + 圆角渐变面 + 深棕描边 + 内侧高光
+  function aCard(ctx, x, y, w, h, r, fill, o) {
+    o = o || {};
+    var dy = o.shadow === undefined ? 3 : o.shadow;
+    if (dy > 0) aShadow(ctx, x, y, w, h, r, dy, o.shadowColor);
+    rr(ctx, x, y, w, h, r);
+    if (fill) {
+      if (isHex(fill)) {
+        var g = ctx.createLinearGradient(0, y, 0, y + h);
+        g.addColorStop(0, lift(fill, 0.05)); g.addColorStop(0.55, fill); g.addColorStop(1, lift(fill, -0.04));
+        ctx.fillStyle = g;
+      } else ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    var lw = o.lw === undefined ? 2 : o.lw;
+    if (lw > 0) {
+      ctx.save(); ctx.lineJoin = 'round'; ctx.strokeStyle = o.ink || T.A.b2; ctx.lineWidth = lw;
+      rr(ctx, x, y, w, h, r); ctx.stroke(); ctx.restore();
+    }
+    if (o.inner !== false) {
+      ctx.save(); ctx.lineJoin = 'round'; ctx.strokeStyle = o.innerColor || 'rgba(255,253,246,0.82)'; ctx.lineWidth = 1.5;
+      rr(ctx, x + 2.6, y + 2.6, w - 5.2, h - 5.2, Math.max(2, r - 2)); ctx.stroke(); ctx.restore();
+    }
+  }
+
+  var A_BTN = {
+    primary: { t: '#f4a746', b: '#de7c2c', ink: '#8a4a18', sh: '#8a4a18', tx: '#3a1e0a', hi: 'rgba(255,240,210,0.58)' },
+    disabled: { t: '#efd9b4', b: '#e2c69a', ink: '#a17c56', sh: 'rgba(120,90,60,0.38)', tx: '#7a5b40', hi: null },
+    gold: { t: '#f9c95c', b: '#e4a233', ink: '#8a5a18', sh: '#7a4c12', tx: '#3a1e0a', hi: 'rgba(255,244,205,0.62)' },
+    danger: { t: '#ea6a48', b: '#c9431f', ink: '#7a2c16', sh: '#7a2c16', tx: '#fff7e8', hi: 'rgba(255,225,200,0.4)' },
+    teal: { t: '#4bb9ab', b: '#2e8b84', ink: '#1f635e', sh: '#1f635e', tx: '#fffaf0', hi: 'rgba(225,250,245,0.35)' },
+    plain: { t: '#f4e6ca', b: '#ead8b8', ink: '#7b5638', sh: 'rgba(90,58,32,0.42)', tx: '#6b4a30', hi: 'rgba(255,250,238,0.7)' },
+    wood: { t: '#7f5533', b: '#5e3b1f', ink: '#44291a', sh: '#2f1c10', tx: '#fff1d8', hi: 'rgba(255,220,170,0.22)' }
+  };
+  // 搪瓷按钮底：返回建议文字色
+  function aBtn(ctx, x, y, w, h, r, kind, o) {
+    o = o || {};
+    var s = A_BTN[kind] || A_BTN.plain;
+    var dy = o.shadow === undefined ? 2 : o.shadow;
+    if (dy > 0) aShadow(ctx, x, y, w, h, r, dy, s.sh);
+    rr(ctx, x, y, w, h, r);
+    var g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, s.t); g.addColorStop(1, s.b); ctx.fillStyle = g; ctx.fill();
+    ctx.save(); ctx.lineJoin = 'round'; ctx.strokeStyle = s.ink; ctx.lineWidth = o.lw === undefined ? 2 : o.lw;
+    rr(ctx, x, y, w, h, r); ctx.stroke();
+    if (s.hi) {
+      ctx.strokeStyle = s.hi; ctx.lineWidth = 1.5;
+      rr(ctx, x + 2.6, y + 2.6, w - 5.2, h - 5.2, Math.max(2, r - 2)); ctx.stroke();
+    }
+    ctx.restore();
+    return s.tx;
+  }
+
+  // 进度条：搪瓷砂槽 + 橙色渐变填充
+  function aBar(ctx, x, y, w, h, pct, o) {
+    o = o || {};
+    var rad = h / 2;
+    rr(ctx, x, y, w, h, rad);
+    ctx.fillStyle = o.track || '#e3cfae'; ctx.fill();
+    ctx.save(); ctx.strokeStyle = o.ink || '#7a5637'; ctx.lineWidth = o.lw || 1.5; ctx.lineJoin = 'round';
+    rr(ctx, x, y, w, h, rad); ctx.stroke(); ctx.restore();
+    pct = Math.max(0, Math.min(1, pct));
+    if (pct > 0.005) {
+      var fw = Math.max(h, w * pct);
+      ctx.save(); rr(ctx, x, y, fw, h, rad); ctx.clip();
+      var g = ctx.createLinearGradient(0, y, 0, y + h);
+      g.addColorStop(0, o.c1 || '#f6a052'); g.addColorStop(1, o.c2 || '#de6a2e'); ctx.fillStyle = g; ctx.fillRect(x, y, fw, h);
+      var g2 = ctx.createLinearGradient(0, y, 0, y + h * 0.55);
+      g2.addColorStop(0, 'rgba(255,246,225,0.45)'); g2.addColorStop(1, 'rgba(255,246,225,0)');
+      ctx.fillStyle = g2; ctx.fillRect(x, y + 1, fw, h * 0.45);
+      ctx.restore();
+    }
+  }
+
+  // 顶部木纹带
+  function aWood(ctx, x, y, w, h) {
+    var g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, T.A.woodTop); g.addColorStop(0.55, T.A.woodMid); g.addColorStop(1, T.A.woodBot);
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    ctx.save();
+    for (var i = 0; i * 12 < w; i++) {
+      var gx = x + (i * 12 + rand(i * 3.7 + 1) * 8);
+      ctx.fillStyle = (i % 3 === 0) ? 'rgba(0,0,0,0.07)' : 'rgba(255,215,160,0.045)';
+      ctx.fillRect(gx, y, 2 + (i % 2), h);
+    }
+    ctx.fillStyle = 'rgba(255,225,180,0.20)'; ctx.fillRect(x, y, w, 1.5);
+    ctx.restore();
+  }
+
+  // 面板奶油底 + 淡淡的横向纸纹
+  function aPanelBg(ctx, x, y, w, h) {
+    var g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, '#f8eed9'); g.addColorStop(1, '#f3e5cb');
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    ctx.save();
+    for (var yy = y; yy < y + h; yy += 9) { ctx.fillStyle = 'rgba(120,80,40,0.025)'; ctx.fillRect(x, yy, w, 1); }
+    ctx.restore();
+  }
+
+  T.aCard = aCard; T.aBtn = aBtn; T.aBar = aBar; T.aWood = aWood; T.aPanelBg = aPanelBg;
+  T.aShadow = aShadow; T.aBtnColors = A_BTN;
+
   T.rand = rand; T.rr = rr; T.box = box; T.disc = disc;
   T.line = line; T.paint = paint; T.grain = paper; T.star = star;
   T.lift = lift; T.isHex = isHex;

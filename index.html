@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>洗车模拟器 · M1 原型</title>
 <link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <meta name="theme-color" content="#0b1118">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -173,11 +175,49 @@
   setTimeout(function () { clearInterval(t); hide(); }, 15000);
 })();
 </script>
-<script src="src/config.js?v=m12r1"></script>
-<script src="src/theme.js?v=m12r1"></script>
-<script src="src/sfx.js?v=m12r1"></script>
-<script src="src/cars.js?v=m12r1"></script>
-<script src="src/garage_wang.js?v=m12r1"></script>
-<script src="src/main.js?v=m12r1"></script>
+<script>
+/* 脚本多源兜底加载：按顺序尝试（前一个 7 秒内没加载完或加载出错就换下一个源）。
+   镜像走 jsDelivr（国内访问比 GitHub Pages 快得多），最后兜底 GitHub Pages 本家（不设超时，慢也等它）。 */
+(function () {
+  var VER = 'm12r2';
+  var BASES = [
+    'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@main/',
+    'https://cdn.jsdmirror.com/gh/linwanwanwa/wash-simulator@main/',
+    'https://testingcf.jsdelivr.net/gh/linwanwanwa/wash-simulator@main/',
+    'https://linwanwanwa.github.io/wash-simulator/'
+  ];
+  window.WASH_ASSET_BASES = BASES;
+  var FILES = ['config.js', 'theme.js', 'sfx.js', 'cars.js', 'garage_wang.js', 'main.js'];
+  function loadOne(name) {
+    var el = document.createElement('script');
+    var bi = 0, settled = false, timer = 0;
+    el.async = false;   // 动态插入的脚本默认异步执行，关掉以保证 6 个脚本按书写顺序执行
+    function arm() { clearTimeout(timer); timer = setTimeout(tryNext, 7000); }
+    function tryNext() {
+      if (settled) return;
+      bi++;
+      if (bi >= BASES.length) { settled = true; clearTimeout(timer); console.error('[wash] 脚本加载失败：' + name); return; }
+      if (bi < BASES.length - 1) arm(); else clearTimeout(timer);
+      el.src = BASES[bi] + 'src/' + name + '?v=' + VER;
+    }
+    el.onload = function () { settled = true; clearTimeout(timer); };
+    el.onerror = function () { tryNext(); };
+    arm();
+    el.src = BASES[0] + 'src/' + name + '?v=' + VER;
+    document.head.appendChild(el);
+  }
+  for (var i = 0; i < FILES.length; i++) loadOne(FILES[i]);
+})();
+</script>
+<script>
+/* Service Worker：首次打开后把脚本 / 贴图存进本地缓存，之后打开直接读缓存（秒开；断网也能玩） */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    try {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {});
+    } catch (e) {}
+  });
+}
+</script>
 </body>
 </html>

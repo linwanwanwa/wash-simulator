@@ -43,7 +43,8 @@ window.WASH = window.WASH || {};
   // 资源根路径：按 cars.js 自身位置推算（index.html 在 wash/、harness.html 在 wash/_shot/ 都能用）
   var _resBase = '';
   (function () { var sc = document.currentScript; if (sc && sc.src) _resBase = sc.src.replace(/src\/cars\.js(\?.*)?$/, ''); })();
-  var ASSET_VER = 'm12r1';   // 贴图缓存版本（与 index.html 的 ?v= 同步递增）
+  W.RES_BASE = _resBase;   // 给 main.js 的工具图标等其它资源拼地址用
+  var ASSET_VER = 'm12r1';   // 贴图缓存版本（贴图有改动才递增；脚本 / 页面改动只改 index.html 的 VER 与 sw.js 的 APP_VER）
   // 贴图地址：优先用 WASH.EMBED_IMG 里的内嵌 data URI（单文件 / 打包版），否则走 assets/cars3d/*.webp
   // （WebP 带 alpha，同样画质下体积约为 PNG 的 1/4~1/5，手机流量加载快得多）
   function _assetUrl(id, key) {
@@ -52,10 +53,29 @@ window.WASH = window.WASH || {};
     var ver = '?v=' + ASSET_VER;
     return em || (_resBase + 'assets/cars3d/' + id + '_' + key + '.webp' + ver);
   }
+  // 多源兜底：贴图加载失败时按 WASH_ASSET_BASES 的顺序换下一个源重试（index.html 注入；小程序端没有这个列表，不启用）
+  function _altAssetUrl(url) {
+    var bs = (typeof window !== 'undefined' && window.WASH_ASSET_BASES) || null;
+    if (!bs || !bs.length) return '';
+    for (var i = 0; i < bs.length; i++) {
+      if (url.indexOf(bs[i]) === 0) return bs[(i + 1) % bs.length] + url.slice(bs[i].length);
+    }
+    return '';
+  }
+  W.altAssetUrl = _altAssetUrl;
   // 懒加载登记：启动时只为每张图建空 Image 占位，不下载；等车真正要出场（或切到新章节/测试）时再 KICK 赋 src
   var _lazy = {};
   function _regLazy(id, im, url) {
     im.decoding = 'async';
+    if (typeof window !== 'undefined' && window.WASH_ASSET_BASES) {
+      var tries = 0, cur = url;
+      im.onerror = function () {
+        tries++;
+        if (tries >= window.WASH_ASSET_BASES.length) return;   // 所有源都失败，放弃
+        var alt = _altAssetUrl(cur);
+        if (alt) { cur = alt; im.src = alt; }
+      };
+    }
     (_lazy[id] = _lazy[id] || []).push({ im: im, url: url });
     return im;
   }
