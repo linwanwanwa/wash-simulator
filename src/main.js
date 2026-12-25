@@ -854,11 +854,12 @@
       } else if (G.state === 'wash') {
         var car = G.car;
         // 污渍贴图未下载完时等待（约几十 KB/张）；超过 5 秒仍未就绪则用空白层兜底，避免卡流程
+        // 开屏等待首车期间放宽到 20 秒：开屏动画会等首车贴图真正加载完再退场（见 index.html 的 __washBootHold）
         if (!car.dirtReady) {
           ensureCarDirt(car);
           if (!car.dirtReady) {
             car.dirtWait += dt;
-            if (car.dirtWait > 5) ensureCarDirt(car, true);
+            if (car.dirtWait > (window.__washBootHold ? 20 : 5)) ensureCarDirt(car, true);
           }
         }
         if (G.stagePhase === 'intro' || G.stagePhase === 'toNext') {

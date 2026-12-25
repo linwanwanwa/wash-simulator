@@ -160,30 +160,37 @@
 (function () {
   var boot = document.getElementById('boot');
   if (!boot) return;
+  window.__washBootHold = true;   // 开屏等待期间，主程序不要因为等贴图超 5 秒就退回空白污渍层
   var done = false;
   function hide() {
     if (done) return; done = true;
+    window.__washBootHold = false;
     boot.classList.add('done');
     setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 520);
   }
   var t = setInterval(function () {
     try {
       var d = window.WASH && WASH._dbg, G = d && d.G;
-      if (G && G.state && G.state !== 'gap' && G.car) { clearInterval(t); hide(); }
+      if (G && G.state && G.state !== 'gap' && G.car) {
+        // M13r1：必须等第一辆车的全部贴图（q34 + 四段机位 + 5 张污渍）加载完再淡出
+        var id = G.car.veh && G.car.veh.id;
+        var imgsOk = (window.WASH.IS_READY) ? WASH.IS_READY(id) : true;
+        if (G.car.dirtReady && imgsOk) { clearInterval(t); hide(); }
+      }
     } catch (e) {}
-  }, 120);
-  setTimeout(function () { clearInterval(t); hide(); }, 15000);
+  }, 100);
+  setTimeout(function () { clearInterval(t); hide(); }, 20000);   // 极端失败兜底，避免永远停在开屏
 })();
 </script>
 <script>
 /* 脚本多源兜底加载：按顺序尝试（前一个 7 秒内没加载完或加载出错就换下一个源）。
    镜像走 jsDelivr（国内访问比 GitHub Pages 快得多），最后兜底 GitHub Pages 本家（不设超时，慢也等它）。 */
 (function () {
-  var VER = 'm13';
+  var VER = 'm13r1';
   var BASES = [
-    'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13/',
-    'https://cdn.jsdmirror.com/gh/linwanwanwa/wash-simulator@m13/',
-    'https://testingcf.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13/',
+    'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r1/',
+    'https://cdn.jsdmirror.com/gh/linwanwanwa/wash-simulator@m13r1/',
+    'https://testingcf.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r1/',
     'https://linwanwanwa.github.io/wash-simulator/'
   ];
   /* 本地调试（127.0.0.1 / localhost）：直接读本地文件，不去拉 CDN 上的线上版本 */
