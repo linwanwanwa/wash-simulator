@@ -60,9 +60,48 @@
     border: 1px solid rgba(247, 239, 224, .38); color: #f7efe0;
     background: transparent; font-family: inherit;
   }
+  /* 启动加载动画（首辆车贴图就绪后淡出） */
+  #boot {
+    position: fixed; inset: 0; z-index: 120;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 40%, #fff3d6 0%, #f7d9a0 55%, #e9b56e 100%);
+    font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    transition: opacity .45s ease;
+  }
+  #boot.done { opacity: 0; pointer-events: none; }
+  #boot .logo {
+    width: 104px; height: 104px; border-radius: 50%;
+    box-shadow: 0 8px 22px rgba(120, 70, 20, .28);
+    animation: bootBounce 1.1s ease-in-out infinite;
+  }
+  @keyframes bootBounce {
+    0%, 100% { transform: translateY(0) scale(1); }
+    50% { transform: translateY(-9px) scale(1.04); }
+  }
+  #boot .tt { margin-top: 16px; font-size: 22px; font-weight: 800; color: #5a3a12; letter-spacing: 2px; }
+  #boot .bar {
+    margin-top: 14px; width: 180px; height: 10px; border-radius: 5px;
+    background: rgba(90, 58, 18, .15); overflow: hidden;
+  }
+  #boot .bar i {
+    display: block; width: 40%; height: 100%; border-radius: 5px;
+    background: linear-gradient(90deg, #ffb547, #ffd25a);
+    animation: bootBar 1.15s ease-in-out infinite;
+  }
+  @keyframes bootBar {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(260%); }
+  }
+  #boot .sub { margin-top: 10px; font-size: 13px; color: #8a6a3c; }
 </style>
 </head>
 <body>
+<div id="boot">
+  <img class="logo" src="assets/icons/icon-192.png" alt="">
+  <div class="tt">洗车模拟器</div>
+  <div class="bar"><i></i></div>
+  <div class="sub">正在准备洗车房…</div>
+</div>
 <div id="stage"><canvas id="game"></canvas></div>
 <div id="rot">
   <div class="ph"></div>
@@ -113,10 +152,29 @@
   }, true);
 })();
 </script>
-<script src="src/config.js?v=m10r6"></script>
-<script src="src/theme.js?v=m10r6"></script>
-<script src="src/sfx.js?v=m10r6"></script>
-<script src="src/cars.js?v=m10r6"></script>
-<script src="src/main.js?v=m10r6"></script>
+<script>
+(function () {
+  var boot = document.getElementById('boot');
+  if (!boot) return;
+  var done = false;
+  function hide() {
+    if (done) return; done = true;
+    boot.classList.add('done');
+    setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 520);
+  }
+  var t = setInterval(function () {
+    try {
+      var d = window.WASH && WASH._dbg, G = d && d.G;
+      if (G && G.state && G.state !== 'gap' && G.car) { clearInterval(t); hide(); }
+    } catch (e) {}
+  }, 120);
+  setTimeout(function () { clearInterval(t); hide(); }, 15000);
+})();
+</script>
+<script src="src/config.js?v=m10r7"></script>
+<script src="src/theme.js?v=m10r7"></script>
+<script src="src/sfx.js?v=m10r7"></script>
+<script src="src/cars.js?v=m10r7"></script>
+<script src="src/main.js?v=m10r7"></script>
 </body>
 </html>
