@@ -58,6 +58,7 @@
     state: 'gap',      // enter | wash | settled | leave | gap
     stateT: 0,
     car: null,
+    nextVehId: null,   // 收工时提前挑好的下一辆车（点「下一辆」之前就把它的贴图下好）
     pops: [],
     parts: [],
     pointer: { down: false, x: 460, y: 520 },   // 屏幕（虚拟 1334×750）坐标
@@ -146,7 +147,7 @@
     G.lv = 1; G.xp = 0; G.sp = 0; G.stars = 0; G.vehCounts = {}; G.rebirthModal = false;
     G.tool = 'smallGun'; G.toolsOwned = { smallGun: true };
     for (var skr in G.skills) if (G.skills.hasOwnProperty(skr)) G.skills[skr] = 0;
-    G.car = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
+    G.car = null; G.nextVehId = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
     G.camStage = -1; G.camAnim = null; G.cam = fullView(); G.parts.length = 0; G.pops.length = 0; G.resetArm = 0;
     G.panelOpen = 1; G.panelTarget = 1; G.zoomUser = 1;
     G.pointer.down = false; SFX.spray(false);
@@ -447,15 +448,24 @@
   }
 
   /* ==================== 车辆与清洗 ==================== */
-  function spawnCar() {
+  // 按当前章节车型池加权随机挑一辆（不做加载）
+  function chooseNextVeh() {
     var ids = curChapter().vehicles, list = [];
     for (var n = 0; n < ids.length; n++) list.push(vehicleById(ids[n]));
+    return pickWeighted(list);
+  }
+
+  function spawnCar() {
     var veh = null;
     if (window.WASH_FORCE_VEH) {
+      var ids = curChapter().vehicles, list = [];
+      for (var n = 0; n < ids.length; n++) list.push(vehicleById(ids[n]));
       for (var f = 0; f < list.length; f++) if (list[f].id === window.WASH_FORCE_VEH) veh = list[f];
       if (!veh) veh = vehicleById(window.WASH_FORCE_VEH);   // 截图/自检用：允许强指定非本章车型
     }
-    if (!veh) veh = pickWeighted(list);
+    if (!veh && G.nextVehId) veh = vehicleById(G.nextVehId);   // 用收工时提前挑好并预载的那辆
+    G.nextVehId = null;
+    if (!veh) veh = chooseNextVeh();
     if (WASH.KICK) WASH.KICK(veh.id);   // 按需下载：只加载即将出场这辆车的贴图（q34 + 四段机位，WebP 约 200KB）
     // 每 6 辆车来一位「贵客包场」（收益 ×3，金泥块概率也翻倍），用来给节奏加一点惊喜
     var isVip = (G.carsWashed + 1) % 6 === 0;
@@ -693,6 +703,9 @@
     });
     SFX.settle(perfect);
     checkChapter();
+    // 等玩家点「下一辆」的空档：提前挑好下一辆并把它的整套贴图下完，点按钮时基本秒出
+    G.nextVehId = chooseNextVeh().id;
+    if (WASH.KICK) WASH.KICK(G.nextVehId);
     saveGame();
   }
 
@@ -727,6 +740,7 @@
     G.openBannerT = 3.2;
     G.page = 0;
     G.car = null;
+    G.nextVehId = null;
     G.camStage = -1; G.camAnim = null; G.cam = fullView();
     G.parts.length = 0; G.pops.length = 0;
     G.state = 'gap'; G.stateT = 0;
@@ -2382,7 +2396,7 @@ function drawPanel() {
     for (var k in G.L) if (G.L.hasOwnProperty(k)) G.L[k] = 0;
     G.chapter = 0; G.chapterBase = 0; G.chapterDone = false; G.bannerT = 0; G.openBannerT = 0; G.page = 0;
     G.tool = 'smallGun'; G.toolsOwned = { smallGun: true };
-    G.car = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
+    G.car = null; G.nextVehId = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
     G.camStage = -1; G.camAnim = null; G.cam = fullView(); G.parts.length = 0; G.pops.length = 0; G.resetArm = 0;
     G.cards = {};
     G.pointer.down = false; SFX.spray(false);

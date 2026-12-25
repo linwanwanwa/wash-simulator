@@ -43,7 +43,7 @@ window.WASH = window.WASH || {};
   // 资源根路径：按 cars.js 自身位置推算（index.html 在 wash/、harness.html 在 wash/_shot/ 都能用）
   var _resBase = '';
   (function () { var sc = document.currentScript; if (sc && sc.src) _resBase = sc.src.replace(/src\/cars\.js(\?.*)?$/, ''); })();
-  var ASSET_VER = 'm10r8';   // 贴图缓存版本（与 index.html 的 ?v= 同步递增）
+  var ASSET_VER = 'm10r9';   // 贴图缓存版本（与 index.html 的 ?v= 同步递增）
   // 贴图地址：优先用 WASH.EMBED_IMG 里的内嵌 data URI（单文件 / 打包版），否则走 assets/cars3d/*.webp
   // （WebP 带 alpha，同样画质下体积约为 PNG 的 1/4~1/5，手机流量加载快得多）
   function _assetUrl(id, key) {
