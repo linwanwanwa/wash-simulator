@@ -4,13 +4,13 @@
  *   - 页面 / 脚本改动：递增 APP_VER（与 index.html 里的 VER 一致），脚本 URL 的 ?v= 同步改 → 新缓存 wash-app-<APP_VER>，旧 app 缓存自动清掉
  *   - 贴图改动：递增 cars.js 的 ASSET_VER（这里的 ASSET_VER 同步改）→ 新缓存 wash-img-<ASSET_VER>，旧图缓存自动清掉
  *   - 只改代码不改贴图时 ASSET_VER 不动 → 老玩家不用重新下 7MB 贴图
- *   - jsDelivr 的 URL 用版本 tag（CDN 常量里的 @m13r1）：分支 @main 有最长 12h 缓存会读到旧脚本，新 tag 是全新地址立刻生效；发版时 workflow 会打同名 tag
+ *   - jsDelivr 的 URL 用版本 tag（CDN 常量里的 @m13r2）：分支 @main 有最长 12h 缓存会读到旧脚本，新 tag 是全新地址立刻生效；发版时 workflow 会打同名 tag
  */
-var APP_VER = 'm13r1';
+var APP_VER = 'm13r2';
 var ASSET_VER = 'm13';
 var C_APP = 'wash-app-' + APP_VER;
 var C_IMG = 'wash-img-' + ASSET_VER;
-var CDN = 'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r1/';
+var CDN = 'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r2/';
 
 /* 安装：预缓存页面壳 + 6 个脚本（贴图不预缓存，玩到哪辆车就顺手缓存哪辆车） */
 self.addEventListener('install', function (e) {

@@ -34,6 +34,7 @@ window.WASH = window.WASH || {};
   try { xhr.send(); } catch (e) {}
 
   function ready() { return !!(meta && bgOk); }
+  function allReady() { return !!(meta && bgOk && lampOk); }   // 开屏等待用：底图 + 吊灯 + meta 全齐
   function uvx(u) { return PX + u * PW; }
   function uvy(v) { return PY + v * PH; }
 
@@ -137,7 +138,7 @@ window.WASH = window.WASH || {};
   }
 
   W.GW = {
-    ready: ready, drawBack: drawBack, drawLamp: drawLamp,
+    ready: ready, allReady: allReady, drawBack: drawBack, drawLamp: drawLamp,
     rect: { x: PX, y: PY, w: PW, h: PH },
     getMeta: function () { return meta; }
   };

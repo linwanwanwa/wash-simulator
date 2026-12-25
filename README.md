@@ -101,6 +101,12 @@
 - 开屏等待期间通过 `window.__washBootHold` 把 `main.js` 里「等污渍超过 5 秒就退回空白层」的兜底放宽到 20 秒，避免慢网下首车贴图还没下完就被空白污渍层接住；开屏自身保留 20 秒兜底防卡死。
 - 只改页面与脚本、没有贴图改动：`ASSET_VER` 保持 `m13`（老贴图缓存继续复用），`APP_VER` / `index.html` 的 VER / tag 升至 `m13r1`。
 
+### M13r2 开屏动画同时等洗车房背景加载完
+
+- 开屏淡出条件在首车 10 张贴图 + `car.dirtReady` 之外，新增等洗车房背景就绪：老王洗车房 3D 底图 `bg.webp`、吊灯层 `lamp.webp` 与 `meta.json` 全部加载完（`WASH.GW.allReady()`）后才淡出，避免进入游戏先闪一下旧手绘背景再跳到 3D 背景。
+- 其他分店（G.shop ≠ 0）是即时绘制的程序化背景，不阻塞开屏；`garage_wang.js` 新增 `allReady()`（由 `meta && bgOk && lampOk` 组成），原有 `ready()` 语义不变。
+- 只改页面与脚本、无贴图改动：`ASSET_VER` 保持 `m13`，`APP_VER` / `VER` / tag 升至 `m13r2`。
+
 ## 技术说明
 
 - 纯静态：原生 JS + Canvas 2D + WebAudio 合成音，无框架、无网络请求、无外部依赖。
