@@ -167,7 +167,7 @@
   }
   function stageCy(stage) {
     var p = G.panelOpen;
-    if (stage < 0) return CFG.CY_FULL;
+    if (stage < 0) return CFG.CY_FULL_C + (CFG.CY_FULL - CFG.CY_FULL_C) * p;
     return CFG.CY_CLOSE_C + (CFG.CY_CLOSE_E - CFG.CY_CLOSE_C) * p;
   }
   function zoomMax(stage) { return stage < 0 ? 1.15 : CFG.Z_MAX; }
@@ -208,6 +208,12 @@
     if (ayW) cy = Math.max(cy, 158 + ayW * zBase);
     var car = G.car;
     var wx = car ? car.x : CFG.CAR_X, wy = car ? car.y : CFG.FLOOR_Y;
+    // 老王洗车房 3D 底图是固定画幅：车进场/离场横移时把镜头夹在底图范围内（车从画面边/面板后滑入），不露底图外的空白
+    if (stage < 0 && G.shop === 0 && WASH.GW && WASH.GW.ready()) {
+      var half = (scW() / 2) / z, gr = WASH.GW.rect;
+      var xmin = gr.x + half, xmax = gr.x + gr.w - half;
+      if (xmax > xmin) wx = Math.max(xmin, Math.min(xmax, wx));
+    }
     return { x: wx, y: wy - (cy - CAM_AY) / z, z: z };
   }
   function fullView() { return camAt(-1); }
@@ -957,6 +963,12 @@
   var FLOOR_TOP = 806;
 
   function drawBackdrop(p) {
+    // 老王洗车房：3D 宽幅底图 + 前景微动效（吊灯层在 render 里画完车之后再叠）；其余分店 / 加载中走旧手绘
+    if (G.shop === 0 && WASH.GW && WASH.GW.ready()) { WASH.GW.drawBack(ctx, G.time); return; }
+    drawBackdropOld(p);
+  }
+
+  function drawBackdropOld(p) {
     // 兜底底色（镜头放大时露出的边缘区域也保持场景色）
     ctx.fillStyle = p.wallBot;
     ctx.fillRect(-700, CFG.HUD_H - 60, 2200, 900);
@@ -2187,6 +2199,7 @@ function drawPanel() {
     ctx.translate(-G.cam.x, -G.cam.y);
     drawBackdrop(p);
     drawCar();
+    if (G.shop === 0 && WASH.GW && WASH.GW.ready()) WASH.GW.drawLamp(ctx, G.time);
     drawParticles('world');
     ctx.restore();
 
