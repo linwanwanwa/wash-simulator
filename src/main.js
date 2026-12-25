@@ -14,25 +14,39 @@
   var ctx = canvas.getContext('2d');
   var view = { scale: 1, dpr: 1 };
 
-  // 方案 A：3D 手持工具图标（Blender 渲染的透明底 WebP，用于工具坞 / 契合条 / 收起态小条）
-  var TOOL_ICONS = {};
+  // 方案 A：3D 手持工具（Blender 渲染的透明底 WebP）
+  //   TOOL_ICONS = UI 图标（工具坞 / 契合条 / 收起态小条）
+  //   TOOL_BIG   = 场景内手持大图（保留 800 画布坐标，按握点锚定、按枪口算水柱起点）
+  var TOOL_ICONS = {}, TOOL_BIG = {};
   (function () {
     var ids = ['rag', 'sponge', 'smallGun', 'bigGun', 'hpGun'];
     var base = WASH.RES_BASE || '';
-    for (var i = 0; i < ids.length; i++) {
-      var im = new Image();
-      if (/^https?:/i.test(base)) im.crossOrigin = 'anonymous';
-      im.src = base + 'assets/tools_ui/' + ids[i] + '.webp?v=m12r2';
+    function loadTool(img, url) {
+      if (/^https?:/i.test(base)) img.crossOrigin = 'anonymous';
+      img.src = url;
       // 多源兜底：某个源加载失败就换下一个（小程序端没有 WASH_ASSET_BASES，不启用）
-      if (window.WASH_ASSET_BASES) im.onerror = function () {
+      if (window.WASH_ASSET_BASES) img.onerror = function () {
         var bs = window.WASH_ASSET_BASES;
         if ((this.__fb = (this.__fb || 0) + 1) >= bs.length) return;
         var alt = WASH.altAssetUrl(this.src);
         if (alt) this.src = alt;
       };
+    }
+    for (var i = 0; i < ids.length; i++) {
+      var im = new Image(); loadTool(im, base + 'assets/tools_ui/' + ids[i] + '.webp?v=m13r3');
       TOOL_ICONS[ids[i]] = im;
+      var ib = new Image(); loadTool(ib, base + 'assets/tools_ui/' + ids[i] + '_big.webp?v=m13r3');
+      TOOL_BIG[ids[i]] = ib;
     }
   })();
+  // 手持 3D 工具：span = 整张 800 画布在屏幕上的显示边长；grip/muzzle 为 800 画布坐标
+  var TOOL3D = {
+    rag:      { span: 168, gx: 400, gy: 430, mx: 400, my: 430, aim: 0 },
+    sponge:   { span: 176, gx: 400, gy: 430, mx: 400, my: 430, aim: 0 },
+    smallGun: { span: 204, gx: 272, gy: 505, mx: 650, my: 380, aim: 0.32 },
+    bigGun:   { span: 224, gx: 295, gy: 500, mx: 645, my: 415, aim: 0.24 },
+    hpGun:    { span: 256, gx: 198, gy: 410, mx: 722, my: 440, aim: -0.06 }
+  };
   function drawToolIcon(id, cx, cy, maxW, maxH, alpha) {
     var im = TOOL_ICONS[id];
     if (!im || !im.complete || !im.naturalWidth) return false;
@@ -88,6 +102,13 @@
     chapterDone: false,
     bannerT: 0,
     openBannerT: 0,    // 新章节开场横幅
+    uiDown: false,     // 指针是否按在界面（按钮按下的“搪瓷键程”反馈）
+    tabAnim: 1,        // 页签切换动效 0→1
+    toolPopT: 1,       // 换工具时当前槽位弹跳（秒；<0.6 生效）
+    chipPopT: 1,       // 当前部位胶囊切换弹跳（秒）
+    bannerInT: 1,      // 章节完成横幅入场（秒）
+    rebirthT: 1,       // 连锁加盟确认弹窗入场（秒）
+    bumps: {},         // 卡片升级成功弹跳计时
     page: 0,           // 升级面板页码
     autoT: 0,          // 自动擦除的水泡粒子节流
     resetArm: 0,       // 「重置」按钮二次确认截止时间
@@ -189,8 +210,9 @@
     G.car = null; G.nextVehId = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
     G.camStage = -1; G.camAnim = null; G.cam = fullView(); G.parts.length = 0; G.pops.length = 0; G.resetArm = 0;
     G.panelOpen = 1; G.panelTarget = 1; G.zoomUser = 1;
-    G.pointer.down = false; SFX.spray(false);
-    G.cards = {};
+    G.pointer.down = false; G.uiDown = false; SFX.spray(false);
+    G.cards = {}; G.bumps = {};
+    G.tabAnim = 1; G.toolPopT = 1; G.chipPopT = 1; G.bannerInT = 1; G.rebirthT = 1;
   }
 
   /* ==================== 相机（世界 ↔ 屏幕） ==================== */
@@ -380,7 +402,7 @@
     while (G.xp >= xpNeed(G.lv)) { G.xp -= xpNeed(G.lv); G.lv++; G.sp++; leveled++; }
     if (leveled > 0) {
       SFX.buy();
-      G.pops.push({ x: scW() / 2, y: 330, vy: -42, life: 1.6, max: 1.6, text: '老板升到 Lv.' + G.lv + ' · 技能点 +' + leveled, size: 38, color: '#ffd25a' });
+      G.pops.push({ x: scW() / 2, y: 330, vy: -42, life: 1.6, max: 1.6, tag: true, text: '老板升到 Lv.' + G.lv + ' · 技能点 +' + leveled, size: 38, color: '#ffd25a' });
     }
     return leveled;
   }
@@ -533,7 +555,7 @@
     };
     if (isVip) {
       SFX.vip();
-      G.pops.push({ x: scW() / 2, y: 300, vy: -38, life: 1.5, max: 1.5, text: '★ 贵客包场 · 收益 ×3', size: 42, color: '#ffbe2e' });
+      G.pops.push({ x: scW() / 2, y: 300, vy: -38, life: 1.5, max: 1.5, tag: true, text: '★ 贵客包场 · 收益 ×3', size: 42, color: '#ffbe2e' });
     }
     G.state = 'enter'; G.stateT = 0;
     G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
@@ -704,7 +726,7 @@
     cx /= st.blocks.length; cy /= st.blocks.length;
     var sp = toScreen(cx, cy);
     G.pops.push({
-      x: scW() / 2, y: 300, vy: -34, life: 1.2, max: 1.2,
+      x: scW() / 2, y: 300, vy: -34, life: 1.2, max: 1.2, tag: true,
       text: '「' + st.def.name + '」洗净！', size: 44, color: '#ffd25a'
     });
     for (var k = 0; k < 8; k++) {
@@ -758,6 +780,7 @@
     if (!G.chapterDone && G.cum >= chapterTarget()) {
       G.chapterDone = true;
       G.bannerT = 0;
+      G.bannerInT = 0;
       SFX.chapter();
     }
   }
@@ -848,7 +871,7 @@
         G.car.x = CFG.CAR_X + 660 * (1 - e);
         if (p >= 1) {
           G.state = 'wash'; G.stateT = 0; G.car.x = CFG.CAR_X;
-          G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
+          G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0; G.chipPopT = 0;
           camTo(0, CFG.CAM_INTRO_T);
         }
       } else if (G.state === 'wash') {
@@ -884,6 +907,7 @@
           if (G.stageT >= CFG.STAGE_DONE_HOLD) {
             if (G.stage < car.stages.length - 1) {
               G.stage++;
+              G.chipPopT = 0;
               G.stagePhase = 'toNext';
               camTo(G.stage, CFG.CAM_NEXT_T);
             } else {
@@ -924,19 +948,36 @@
       if (pop.life <= 0) { G.pops.splice(j, 1); continue; }
       pop.y += pop.vy * dt; pop.vy *= Math.max(0, 1 - 1.6 * dt);
     }
-    // 卡片抖动
+    // 卡片抖动 / 升级成功弹跳
     for (var k in G.cards) if (G.cards[k] > 0) G.cards[k] -= dt;
-    // 升级面板折叠/展开动画（约 0.14 秒）
+    for (var bk in G.bumps) if (G.bumps[bk] > 0) G.bumps[bk] -= dt;
+    // 方案 A 动效计时
+    if (G.tabAnim < 1) G.tabAnim = Math.min(1, G.tabAnim + dt / 0.22);
+    if (G.toolPopT < 0.6) G.toolPopT = Math.min(0.6, G.toolPopT + dt);
+    if (G.chipPopT < 0.45) G.chipPopT = Math.min(0.45, G.chipPopT + dt);
+    if (G.bannerInT < 1) G.bannerInT = Math.min(1, G.bannerInT + dt);
+    if (G.rebirthT < 1) G.rebirthT = Math.min(1, G.rebirthT + dt / 0.24);
+    // 升级面板折叠/展开动画：缓出（先快后慢，约 0.25 秒）
     if (G.panelOpen !== G.panelTarget) {
-      var pd = G.panelTarget - G.panelOpen, ps = 7.5 * dt;
-      G.panelOpen += Math.max(-ps, Math.min(ps, pd));
-      if (Math.abs(G.panelTarget - G.panelOpen) < 0.001) G.panelOpen = G.panelTarget;
+      var pd = G.panelTarget - G.panelOpen;
+      G.panelOpen += pd * Math.min(1, dt * 12);
+      if (Math.abs(G.panelTarget - G.panelOpen) < 0.002) G.panelOpen = G.panelTarget;
     }
   }
 
   /* ==================== 布局辅助（横版 1334×750：左景 + 右侧可收起面板） ==================== */
   function pointIn(p, r) { return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h; }
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  // 方案 A 通用动效辅助
+  function easeOutCubic(p) { p = clamp(p, 0, 1); return 1 - Math.pow(1 - p, 3); }
+  function easeOutBack(p) { p = clamp(p, 0, 1); var c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); }
+  function isPressed(r) { return G.uiDown && pointIn(G.pointer, r); }
+  function bumpScale(key) {
+    var t = G.bumps[key] || 0;
+    if (t <= 0) return 1;
+    var el = 0.3 - t;
+    return 1 + 0.055 * Math.sin(el * 30) * (t / 0.3);
+  }
 
   // ---- 右侧面板（展开宽 414：x 920..1334；收起宽 46：x 1288..1334）----
   function panelX() { return W - panelW(); }
@@ -1339,17 +1380,44 @@
     ctx.globalAlpha = 1;
   }
 
+  function popTagColor(c) {
+    var s = String(c || '').toLowerCase();
+    if (s.indexOf('9be7') >= 0) return '#2c7a4b';          // 成功（绿）
+    if (s.indexOf('ffb0') >= 0) return '#c9483f';          // 不足（红）
+    if (s.indexOf('ffd') >= 0 || s.indexOf('ffbe') >= 0 || s.indexOf('ffcf') >= 0) return '#9a5b0c';  // 金（深琥珀）
+    return '#5a3f28';
+  }
   function drawPops() {
+    var A = T.A;
     for (var j = 0; j < G.pops.length; j++) {
       var po = G.pops[j];
+      var age = po.max - po.life;
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, po.life / (po.max * 0.5)));
-      ctx.font = 'bold ' + po.size + 'px ' + FONT;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = 7; ctx.strokeStyle = T.ink;
-      ctx.strokeText(po.text, po.x, po.y);
-      ctx.fillStyle = po.color; ctx.fillText(po.text, po.x, po.y);
+      if (po.tag) {
+        // 方案 A：里程碑飘字做成弹入的搪瓷小票（米白牌 + 暖棕描边 + 回弹缩放）
+        var pIn = Math.min(1, age / 0.18);
+        var sc = 0.82 + 0.18 * easeOutBack(pIn);
+        ctx.globalAlpha = Math.min(1, age / 0.1) * Math.max(0, Math.min(1, po.life / (po.max * 0.42)));
+        ctx.translate(po.x, po.y);
+        ctx.scale(sc, sc);
+        ctx.font = 'bold ' + po.size + 'px ' + FONT;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        var tw = ctx.measureText(po.text).width;
+        var pw = Math.min(scW() - 36, tw + po.size * 1.25), ph = po.size * 1.78, pr = ph / 2;
+        T.aCard(ctx, -pw / 2, -ph / 2, pw, ph, pr, A.card, { ink: A.b2, lw: 2, shadow: 3, shadowColor: 'rgba(53,32,18,0.4)', inner: true });
+        ctx.fillStyle = popTagColor(po.color);
+        ctx.fillText(po.text, 0, 1, pw - po.size * 0.8);
+      } else {
+        ctx.globalAlpha = Math.max(0, Math.min(1, po.life / (po.max * 0.5)));
+        var p2 = Math.min(1, age / 0.12), sc2 = 0.86 + 0.14 * easeOutBack(p2);
+        ctx.translate(po.x, po.y); ctx.scale(sc2, sc2);
+        ctx.font = 'bold ' + po.size + 'px ' + FONT;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = Math.max(5, po.size * 0.22); ctx.strokeStyle = '#4a2e1b';
+        ctx.strokeText(po.text, 0, 0);
+        ctx.fillStyle = po.color; ctx.fillText(po.text, 0, 0);
+      }
       ctx.restore();
     }
     ctx.textBaseline = 'alphabetic';
@@ -1362,61 +1430,90 @@
 
   function drawWaterAndGun() {
     var tool = curTool();
-    var gx = scW() / 2 + 210, gy = 716;
-    var target = G.pointer.down ? { x: G.pointer.x, y: G.pointer.y } : { x: CAM_AX, y: 470 };
-    var ang = Math.atan2(target.y - gy, target.x - gx);
     var isDry = tool.id === 'rag' || tool.id === 'sponge';
-    var tipLen = tool.id === 'hpGun' ? 96 : (tool.id === 'bigGun' ? 62 : (isDry ? 40 : 68));
-    var tipX = gx + Math.cos(ang) * tipLen, tipY = gy + Math.sin(ang) * tipLen;
+    var shooting = spraying();
+    var sp = TOOL3D[tool.id] || TOOL3D.smallGun;
+    // 3D 手持工具：握点锚在右下，待机轻微浮沉；喷水时枪身后坐抖动，抹布/海绵擦拭时左右蹭动
+    var gx = scW() / 2 + 140, gy = 660 + Math.sin(G.time * 2.1) * 4;
+    var target = G.pointer.down ? { x: G.pointer.x, y: G.pointer.y } : { x: CAM_AX, y: 460 };
+    var ang = Math.atan2(target.y - gy, target.x - gx);
+    if (shooting && !isDry) {
+      var recoil = 2.6 + 2.0 * Math.sin(G.time * 44);
+      gx -= Math.cos(ang) * recoil; gy -= Math.sin(ang) * recoil;
+    } else if (shooting && isDry) {
+      gx += Math.sin(G.time * 22) * 7; gy += Math.cos(G.time * 22) * 2;
+    }
+    var tipLen, tipX, tipY;
+    var im3 = TOOL_BIG[tool.id];
+    var ok3 = !!(im3 && im3.complete && im3.naturalWidth);
 
-    if (!isDry) {
-      // 水管
-      ctx.save(); ctx.lineCap = 'round';
-      ctx.strokeStyle = T.ink; ctx.lineWidth = 18;
-      ctx.beginPath(); ctx.moveTo(gx + 8, gy + 16); ctx.quadraticCurveTo(gx + 54, gy + 70, gx + 78, gy + 12); ctx.stroke();
-      ctx.strokeStyle = tool.id === 'hpGun' ? '#c9483f' : '#4f9a92'; ctx.lineWidth = 8;
-      ctx.beginPath(); ctx.moveTo(gx + 8, gy + 16); ctx.quadraticCurveTo(gx + 54, gy + 70, gx + 78, gy + 12); ctx.stroke();
+    if (ok3) {
+      if (!isDry) {
+        // 水管（画在工具后面）
+        ctx.save(); ctx.lineCap = 'round';
+        ctx.strokeStyle = T.ink; ctx.lineWidth = 16;
+        ctx.beginPath(); ctx.moveTo(gx + 4, gy + 6); ctx.quadraticCurveTo(gx + 48, gy + 62, gx + 84, gy + 18); ctx.stroke();
+        ctx.strokeStyle = tool.id === 'hpGun' ? '#c9483f' : '#4f9a92'; ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.moveTo(gx + 4, gy + 6); ctx.quadraticCurveTo(gx + 48, gy + 62, gx + 84, gy + 18); ctx.stroke();
+        ctx.restore();
+      }
+      var s3 = sp.span / 800;
+      var rot3 = isDry ? (shooting ? Math.sin(G.time * 22) * 0.10 : Math.sin(G.time * 1.8) * 0.035) : (ang + sp.aim);
+      ctx.save();
+      ctx.translate(gx, gy); ctx.rotate(rot3);
+      ctx.shadowColor = 'rgba(28,16,6,0.42)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 7;
+      ctx.drawImage(im3, -sp.gx * s3, -sp.gy * s3, 800 * s3, 800 * s3);
+      ctx.restore();
+      tipLen = Math.hypot(sp.mx - sp.gx, sp.my - sp.gy) * s3;
+      tipX = gx + Math.cos(ang) * tipLen; tipY = gy + Math.sin(ang) * tipLen;
+    } else {
+      // 贴图未就绪时兜底：旧手绘工具（保证不空白）
+      gx = scW() / 2 + 210; gy = 716;
+      ang = Math.atan2(target.y - gy, target.x - gx);
+      tipLen = tool.id === 'hpGun' ? 96 : (tool.id === 'bigGun' ? 62 : (isDry ? 40 : 68));
+      tipX = gx + Math.cos(ang) * tipLen; tipY = gy + Math.sin(ang) * tipLen;
+      if (!isDry) {
+        ctx.save(); ctx.lineCap = 'round';
+        ctx.strokeStyle = T.ink; ctx.lineWidth = 18;
+        ctx.beginPath(); ctx.moveTo(gx + 8, gy + 16); ctx.quadraticCurveTo(gx + 54, gy + 70, gx + 78, gy + 12); ctx.stroke();
+        ctx.strokeStyle = tool.id === 'hpGun' ? '#c9483f' : '#4f9a92'; ctx.lineWidth = 8;
+        ctx.beginPath(); ctx.moveTo(gx + 8, gy + 16); ctx.quadraticCurveTo(gx + 54, gy + 70, gx + 78, gy + 12); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(gx, gy); ctx.rotate(ang);
+      if (tool.id === 'rag') {
+        T.box(ctx, -22, -26, 62, 54, 12, '#8a6fd8', { lw: 6 });
+        T.box(ctx, -10, -16, 44, 36, 9, '#b7a6f2', { lw: 4 });
+        T.line(ctx, -6, -2, 26, -2, 3, '#6f55c4', 1);
+        T.line(ctx, 8, -12, 8, 14, 3, '#6f55c4', 1);
+      } else if (tool.id === 'sponge') {
+        T.box(ctx, -18, -28, 58, 56, 14, '#ffcf4a', { lw: 6 });
+        ctx.fillStyle = 'rgba(180,120,20,0.55)';
+        ctx.beginPath(); ctx.arc(2, -10, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(22, 4, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(10, 16, 3.4, 0, Math.PI * 2); ctx.fill();
+        T.disc(ctx, 34, -20, 10, '#ffffff', 2.5, 'rgba(53,35,26,0.35)');
+        T.disc(ctx, 28, -4, 6, '#fff3d6', 2, 'rgba(53,35,26,0.35)');
+      } else if (tool.id === 'bigGun') {
+        T.box(ctx, -22, -22, 72, 38, 12, '#39a8d8', { lw: 6.5 });
+        T.box(ctx, 46, -20, 34, 32, 9, '#fff3d6', { lw: 5.5 });
+        T.box(ctx, -16, 10, 28, 44, 11, '#2f6f8c', { lw: 6 });
+        T.disc(ctx, 18, 0, 8, '#ffe066', 3.5);
+      } else if (tool.id === 'hpGun') {
+        T.box(ctx, -18, -17, 56, 30, 10, '#d9564a', { lw: 6.5 });
+        T.box(ctx, 34, -9, 66, 14, 6, '#c9c2b8', { lw: 5.5 });
+        T.box(ctx, -10, 8, 24, 42, 10, '#4a3a30', { lw: 6 });
+        T.disc(ctx, 14, -2, 8, '#ffd25a', 3.5);
+      } else {
+        T.box(ctx, -14, -16, 60, 28, 10, T.orange, { lw: 6 });
+        T.box(ctx, 38, -11, 28, 18, 7, '#fff3d6', { lw: 5 });
+        T.box(ctx, -12, 8, 24, 40, 10, '#3f8a80', { lw: 6 });
+      }
       ctx.restore();
     }
 
-    ctx.save();
-    ctx.translate(gx, gy); ctx.rotate(ang);
-    if (tool.id === 'rag') {
-      // 抹布：叠起来的方巾
-      T.box(ctx, -22, -26, 62, 54, 12, '#8a6fd8', { lw: 6 });
-      T.box(ctx, -10, -16, 44, 36, 9, '#b7a6f2', { lw: 4 });
-      T.line(ctx, -6, -2, 26, -2, 3, '#6f55c4', 1);
-      T.line(ctx, 8, -12, 8, 14, 3, '#6f55c4', 1);
-    } else if (tool.id === 'sponge') {
-      // 海绵：黄块 + 气孔 + 泡沫
-      T.box(ctx, -18, -28, 58, 56, 14, '#ffcf4a', { lw: 6 });
-      ctx.fillStyle = 'rgba(180,120,20,0.55)';
-      ctx.beginPath(); ctx.arc(2, -10, 4, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(22, 4, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(10, 16, 3.4, 0, Math.PI * 2); ctx.fill();
-      T.disc(ctx, 34, -20, 10, '#ffffff', 2.5, 'rgba(53,35,26,0.35)');
-      T.disc(ctx, 28, -4, 6, '#fff3d6', 2, 'rgba(53,35,26,0.35)');
-    } else if (tool.id === 'bigGun') {
-      // 大水枪：粗枪身 + 大喇叭口
-      T.box(ctx, -22, -22, 72, 38, 12, '#39a8d8', { lw: 6.5 });
-      T.box(ctx, 46, -20, 34, 32, 9, '#fff3d6', { lw: 5.5 });
-      T.box(ctx, -16, 10, 28, 44, 11, '#2f6f8c', { lw: 6 });
-      T.disc(ctx, 18, 0, 8, '#ffe066', 3.5);
-    } else if (tool.id === 'hpGun') {
-      // 高压水枪：红机身 + 长枪管 + 握把
-      T.box(ctx, -18, -17, 56, 30, 10, '#d9564a', { lw: 6.5 });
-      T.box(ctx, 34, -9, 66, 14, 6, '#c9c2b8', { lw: 5.5 });
-      T.box(ctx, -10, 8, 24, 42, 10, '#4a3a30', { lw: 6 });
-      T.disc(ctx, 14, -2, 8, '#ffd25a', 3.5);
-    } else {
-      // 小水枪（初始）
-      T.box(ctx, -14, -16, 60, 28, 10, T.orange, { lw: 6 });
-      T.box(ctx, 38, -11, 28, 18, 7, '#fff3d6', { lw: 5 });
-      T.box(ctx, -12, 8, 24, 40, 10, '#3f8a80', { lw: 6 });
-    }
-    ctx.restore();
-
-    if (!spraying()) return;
+    if (!shooting) return;
     var px = G.pointer.x, py = G.pointer.y;
     var pulse = 1 + 0.10 * Math.sin(G.time * 30);
 
@@ -1499,6 +1596,10 @@
       var s2 = car.stages[i];
       var cur = (i === G.stage);
       var done = s2.done || s2.clean >= 0.999;
+      var cs = 1;
+      if (cur && G.chipPopT < 0.45) { var tc = G.chipPopT; cs = 1 + 0.09 * Math.exp(-tc * 9) * Math.sin(tc * 26); }
+      ctx.save();
+      if (cs !== 1) { ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(cs, cs); ctx.translate(-(r.x + r.w / 2), -(r.y + r.h / 2)); }
       T.aCard(ctx, r.x, r.y, r.w, r.h, 11, cur ? '#fff8ea' : (done ? '#edf5ea' : '#f6ead2'),
         { ink: cur ? A.org : (done ? '#4f8c6f' : '#a98a64'), lw: cur ? 2.4 : 1.6, shadow: cur ? 2 : 1.5,
           shadowColor: cur ? A.orgEdge : 'rgba(74,46,26,0.32)', inner: cur });
@@ -1514,6 +1615,7 @@
       ctx.fillStyle = done ? '#2f7f63' : (cur ? A.org : A.ink3);
       ctx.font = 'bold 17px ' + FONT;
       ctx.fillText(Math.round(Math.min(1, s2.clean) * 100) + '%', r.x + r.w - 10, doty + 1);
+      ctx.restore();
     }
     // 整车清洁度（= 脏污像素真实剩余 → 擦多少走多少）
     var cr = chipRect(4);
@@ -1623,33 +1725,43 @@
     else if (sh.phase === 'hold') alpha = 1;
     else alpha = Math.max(0, 1 - sh.t / 0.22);
     if (alpha > 0.01) {
+      // 方案 A 幕间牌：奶油搪瓷牌 + 木纹顶条 + 黄铜描边，回弹放大入场
+      var A = T.A;
       ctx.save();
       ctx.globalAlpha = alpha;
-      var bx = scW() / 2 - 220, by = H / 2 - 78;
+      var cx = scW() / 2, cy = H / 2;
+      var eIn = easeOutBack(alpha);
+      ctx.translate(cx, cy);
+      ctx.scale(0.86 + 0.14 * eIn, 0.86 + 0.14 * eIn);
+      ctx.rotate(-0.016 + 0.016 * alpha);
+      var bw = 460, bh = 196, bx = -bw / 2, by = -bh / 2;
+      T.aCard(ctx, bx, by, bw, bh, 20, A.card, { ink: A.b2, lw: 3, shadow: 5, shadowColor: 'rgba(27,14,6,0.52)', inner: true });
+      ctx.save(); T.rr(ctx, bx + 8, by + 8, bw - 16, 44, 12); ctx.clip();
+      T.aWood(ctx, bx, by, bw, 62); ctx.restore();
+      ctx.strokeStyle = A.brass; ctx.lineWidth = 2; T.rr(ctx, bx + 8, by + 8, bw - 16, 44, 12); ctx.stroke();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (sh.kind === 'chapter') {
         var nc = CFG.chapters[sh.to];
-        T.box(ctx, bx, by, 440, 160, 24, '#3a2a20', { lw: 4 });
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#ffd25a'; ctx.font = 'bold 30px ' + FONT;
-        ctx.fillText('进入 第 ' + nc.no + ' 章', scW() / 2, by + 40);
-        ctx.fillStyle = '#fff3d6'; ctx.font = 'bold 58px ' + FONT;
-        ctx.fillText(nc.title, scW() / 2, by + 96);
-        ctx.fillStyle = 'rgba(255,243,214,0.82)'; ctx.font = 'bold 21px ' + FONT;
-        ctx.fillText(nc.tagline, scW() / 2, by + 142);
+        ctx.fillStyle = '#ffefc8'; ctx.font = 'bold 23px ' + FONT;
+        ctx.fillText('进 入 · 第 ' + nc.no + ' 章', 0, by + 31);
+        ctx.fillStyle = A.ink; ctx.font = 'bold 50px ' + FONT;
+        ctx.fillText(nc.title, 0, by + 96);
+        ctx.fillStyle = A.org; ctx.font = 'bold 20px ' + FONT;
+        ctx.fillText(nc.tagline || '', 0, by + 148);
       } else {
         var target = CFG.stores[sh.to];
-        T.box(ctx, bx, by, 440, 160, 24, target.signBg, { lw: 4 });
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = target.signFg; ctx.font = 'bold 38px ' + FONT;
-        ctx.fillText('即将前往 · 第 ' + (sh.to + 1) + '/' + CFG.stores.length + ' 家', scW() / 2, by + 34);
-        ctx.font = 'bold 52px ' + FONT;
-        ctx.fillText(target.name, scW() / 2, by + 86);
-        ctx.font = 'bold 19px ' + FONT;
-        ctx.fillStyle = 'rgba(255,255,255,0.82)';
-        ctx.fillText(target.tag, scW() / 2, by + 122);
-        ctx.font = 'bold 21px ' + FONT;
-        ctx.fillStyle = '#fff3d6';
-        ctx.fillText('专属加成：' + target.effect, scW() / 2, by + 147);
+        ctx.fillStyle = '#ffefc8'; ctx.font = 'bold 21px ' + FONT;
+        ctx.fillText('即 将 前 往 · 第 ' + (sh.to + 1) + '/' + CFG.stores.length + ' 家', 0, by + 31);
+        ctx.fillStyle = A.ink; ctx.font = 'bold 44px ' + FONT;
+        ctx.fillText(target.name, 0, by + 88);
+        ctx.fillStyle = A.ink2; ctx.font = 'bold 18px ' + FONT;
+        ctx.fillText(target.tag, 0, by + 126);
+        var effTxt = '专属加成：' + target.effect;
+        ctx.font = 'bold 17px ' + FONT;
+        var ew = Math.min(bw - 56, ctx.measureText(effTxt).width + 34);
+        T.rr(ctx, -ew / 2, by + 142, ew, 30, 15); ctx.fillStyle = '#f6e7cb'; ctx.fill();
+        ctx.save(); ctx.strokeStyle = '#c9a97e'; ctx.lineWidth = 1.5; T.rr(ctx, -ew / 2, by + 142, ew, 30, 15); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#7a4f2c'; ctx.fillText(effTxt, 0, by + 158, ew - 16);
       }
       ctx.restore();
       ctx.textBaseline = 'alphabetic';
@@ -1658,13 +1770,13 @@
 
   function drawSwitchBtn() {
     if (G.shutter.active) return;
-    var r = switchBtnRect(), A = T.A;
-    T.aCard(ctx, r.x, r.y, r.w, r.h, 13, '#fff3dd', { ink: '#b8412a', lw: 2.4, shadow: 3, shadowColor: '#7e2a18', inner: true });
+    var r = switchBtnRect(), A = T.A, pr = isPressed(r), yo = pr ? 2 : 0;
+    T.aCard(ctx, r.x, r.y + yo, r.w, r.h, 13, '#fff3dd', { ink: '#b8412a', lw: 2.4, shadow: pr ? 0.5 : 3, shadowColor: '#7e2a18', inner: true });
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#b23a22'; ctx.font = 'bold 19px ' + FONT;
-    ctx.fillText('换店 ' + (G.shop + 1) + '/' + CFG.stores.length, r.x + r.w / 2, r.y + 20, r.w - 12);
+    ctx.fillText('换店 ' + (G.shop + 1) + '/' + CFG.stores.length, r.x + r.w / 2, r.y + 20 + yo, r.w - 12);
     ctx.fillStyle = '#c25a3e'; ctx.font = 'bold 13px ' + FONT;
-    ctx.fillText(store().effect, r.x + r.w / 2, r.y + 43, r.w - 10);
+    ctx.fillText(store().effect, r.x + r.w / 2, r.y + 43 + yo, r.w - 10);
     ctx.textBaseline = 'alphabetic';
   }
 
@@ -1729,7 +1841,7 @@
     ctx.textBaseline = 'alphabetic';
   }
 
-  function drawCard(u, x, y, w, h, cost, can) {
+  function drawCard(u, x, y, w, h, cost, can, pressed) {
     var A = T.A;
     T.aCard(ctx, x, y, w, h, 13, A.card, { ink: A.b2, lw: 2, shadow: 3, shadowColor: 'rgba(74,46,26,0.35)', inner: true });
     if (can) {
@@ -1753,8 +1865,8 @@
     ctx.fillText(u.effect, x + 14, y + 82, w - 28);
 
     var maxed = upgradeMaxed(u);
-    var bw = w - 24, bh = 40, bx0 = x + 12, by0 = y + 99;
-    var tx = T.aBtn(ctx, bx0, by0, bw, bh, 10, maxed ? 'gold' : (can ? 'primary' : 'disabled'));
+    var bw = w - 24, bh = 40, bx0 = x + 12, by0 = y + 99 + (pressed ? 1.8 : 0);
+    var tx = T.aBtn(ctx, bx0, by0, bw, bh, 10, maxed ? 'gold' : (can ? 'primary' : 'disabled'), { shadow: pressed ? 0.4 : 2 });
     ctx.font = 'bold 17px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = tx;
     ctx.fillText(maxed ? '已满级' : '升级  ¥' + cost.toLocaleString('en-US'), bx0 + bw / 2, by0 + bh / 2 + 1, bw - 12);
@@ -1769,7 +1881,14 @@
       var sh = G.cards[s.id] || 0, ox = sh > 0 ? Math.sin(sh * 90) * 5 : 0;
       var x = r.x + ox, y = r.y, w = r.w, h = r.h;
       var can = !maxed && G.sp >= skillCost(s);
+      var sc = bumpScale(s.id) * (isPressed(r) ? 0.955 : 1);
+      if (sc !== 1) {
+        var scx = x + w / 2, scy = y + h / 2;
+        ctx.save(); ctx.translate(scx, scy); ctx.scale(sc, sc); ctx.translate(-scx, -scy);
+      }
+      if (isPressed(r)) { ctx.save(); ctx.shadowColor = 'rgba(53,32,18,0.32)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 4; }
       T.aCard(ctx, x, y, w, h, 10, A.card, { ink: can ? A.org : '#a98a64', lw: can ? 1.8 : 1.3, shadow: 0, inner: false });
+      if (isPressed(r)) ctx.restore();
       // 图标
       T.disc(ctx, x + 21, y + 21, 13, s.color, 1.6, 'rgba(70,42,22,0.55)');
       ctx.fillStyle = '#fff9ec'; ctx.font = 'bold 14px ' + FONT;
@@ -1788,6 +1907,7 @@
       ctx.textAlign = 'right'; ctx.font = 'bold 12px ' + FONT;
       ctx.fillStyle = maxed ? '#b8860b' : (can ? '#2f7f63' : A.ink3);
       ctx.fillText(maxed ? '已满级' : (skillCost(s) + '点'), x + w - 9, y + h - 8);
+      if (sc !== 1) ctx.restore();
     }
   }
 
@@ -1800,7 +1920,7 @@
   function tryRespec() {
     var spent = respecSpent();
     if (spent <= 0) {
-      G.pops.push({ x: scW() / 2, y: 400, vy: -55, life: 0.85, max: 0.85, text: '还没有加过技能点', size: 26, color: '#ffd25a' });
+      G.pops.push({ x: scW() / 2, y: 400, vy: -55, life: 0.85, max: 0.85, tag: true, text: '还没有加过技能点', size: 26, color: '#ffd25a' });
       SFX.deny(); return;
     }
     var list = CFG.skills || [];
@@ -1808,14 +1928,14 @@
     G.sp += spent;
     G.cards = {};
     saveGame(); SFX.buy();
-    G.pops.push({ x: scW() / 2, y: 400, vy: -55, life: 1.0, max: 1.0, text: '已洗点 · 返还 ' + spent + ' 点技能点', size: 27, color: '#9be7b4' });
+    G.pops.push({ x: scW() / 2, y: 400, vy: -55, life: 1.0, max: 1.0, tag: true, text: '已洗点 · 返还 ' + spent + ' 点技能点', size: 27, color: '#9be7b4' });
   }
   function drawRespecBtn() {
-    var spent = respecSpent(), r = respecRect();
-    var tx = T.aBtn(ctx, r.x, r.y, r.w, r.h, 9, spent > 0 ? 'primary' : 'disabled');
+    var spent = respecSpent(), r = respecRect(), pr = isPressed(r), yo = pr ? 2 : 0;
+    var tx = T.aBtn(ctx, r.x, r.y + yo, r.w, r.h, 9, spent > 0 ? 'primary' : 'disabled', { shadow: pr ? 0.4 : 2 });
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = tx; ctx.font = 'bold 15px ' + FONT;
-    ctx.fillText(spent > 0 ? ('洗点重分配  ·  返还 ' + spent + ' 点') : '洗点重分配（暂无可返还技能点）', r.x + r.w / 2, r.y + r.h / 2 + 1, r.w - 14);
+    ctx.fillText(spent > 0 ? ('洗点重分配  ·  返还 ' + spent + ' 点') : '洗点重分配（暂无可返还技能点）', r.x + r.w / 2, r.y + r.h / 2 + 1 + yo, r.w - 14);
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
   }
@@ -1824,11 +1944,11 @@
   function drawRebirthBtn() {
     if (G.shutter.active) return;
     if (G.chapter < ((CFG.rebirth && CFG.rebirth.unlockChapter) || 3)) return;
-    var r = rebirthRect();
-    var tx = T.aBtn(ctx, r.x, r.y, r.w, r.h, 9, 'gold');
+    var r = rebirthRect(), pr = isPressed(r), yo = pr ? 2 : 0;
+    var tx = T.aBtn(ctx, r.x, r.y + yo, r.w, r.h, 9, 'gold', { shadow: pr ? 0.4 : 2 });
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = tx; ctx.font = 'bold 15px ' + FONT;
-    ctx.fillText('连锁加盟 ☆', r.x + r.w / 2, r.y + r.h / 2 + 1, r.w - 8);
+    ctx.fillText('连锁加盟 ☆', r.x + r.w / 2, r.y + r.h / 2 + 1 + yo, r.w - 8);
     ctx.textBaseline = 'alphabetic';
   }
 
@@ -1841,8 +1961,10 @@
       var owned = toolUnlocked(t.id), on = G.tool === t.id;
       var sh = G.cards['tool_' + t.id] || 0, ox = sh > 0 ? Math.sin(sh * 90) * 4 : 0;
       var x = r.x + ox, y = r.y, w = r.w, h = r.h;
+      var sc = (on ? 1.03 : 1) * bumpScale('tool_' + t.id) * (isPressed(r) ? 0.955 : 1);
+      if (on && G.toolPopT < 0.6) { var tp = G.toolPopT; sc += 0.11 * Math.exp(-tp * 7.5) * Math.sin(tp * 30); }
       ctx.save();
-      if (on) { ctx.translate(x + w / 2, y + h / 2); ctx.scale(1.03, 1.03); ctx.translate(-(x + w / 2), -(y + h / 2)); }
+      if (sc !== 1) { ctx.translate(x + w / 2, y + h / 2); ctx.scale(sc, sc); ctx.translate(-(x + w / 2), -(y + h / 2)); }
       T.aCard(ctx, x, y, w, h, 10, on ? '#fff8e8' : (owned ? '#f6e7cd' : A.sand),
         { ink: on ? A.teal : A.b4, lw: on ? 2 : 1.5, shadow: on ? 1.5 : 0, shadowColor: A.tealEdge, inner: on, innerColor: 'rgba(255,253,246,0.75)' });
       // 3D 工具图标（未解锁压暗）
@@ -1879,22 +2001,25 @@
     if (toolUnlocked(t.id)) {
       if (G.tool === t.id) return;
       G.tool = t.id;
+      G.toolPopT = 0;
       SFX.coin();
       saveGame();
-      G.pops.push({ x: scW() / 2, y: 300, vy: -40, life: 0.9, max: 0.9, text: '换上 ' + t.name + ' · ' + t.tip, size: 26, color: '#fff3d6' });
+      G.pops.push({ x: scW() / 2, y: 300, vy: -40, life: 0.9, max: 0.9, tag: true, text: '换上 ' + t.name + ' · ' + t.tip, size: 26, color: '#fff3d6' });
       return;
     }
     if (G.money >= t.price) {
       G.money -= t.price;
       G.toolsOwned[t.id] = true;
       G.tool = t.id;
+      G.toolPopT = 0;
+      G.bumps['tool_' + t.id] = 0.3;
       SFX.buy();
       saveGame();
-      G.pops.push({ x: scW() / 2, y: 300, vy: -40, life: 1.1, max: 1.1, text: '解锁 ' + t.name + '！' + t.tip, size: 28, color: '#ffd25a' });
+      G.pops.push({ x: scW() / 2, y: 300, vy: -40, life: 1.1, max: 1.1, tag: true, text: '解锁 ' + t.name + '！' + t.tip, size: 28, color: '#ffd25a' });
     } else {
       G.cards['tool_' + t.id] = 0.28;
       SFX.deny();
-      G.pops.push({ x: scW() / 2, y: 300, vy: -40, life: 0.9, max: 0.9, text: '金币不足，解锁 ' + t.name + ' 需 ¥' + fmtInt(t.price), size: 24, color: '#ffb0a0' });
+      G.pops.push({ x: scW() / 2, y: 300, vy: -40, life: 0.9, max: 0.9, tag: true, text: '金币不足，解锁 ' + t.name + ' 需 ¥' + fmtInt(t.price), size: 24, color: '#ffb0a0' });
     }
   }
 
@@ -1902,8 +2027,12 @@
   function drawRebirthModal() {
     if (!G.rebirthModal) return;
     var A = T.A;
-    ctx.fillStyle = 'rgba(30,20,14,0.62)';
+    var mp = easeOutBack(Math.min(1, G.rebirthT));
+    ctx.fillStyle = 'rgba(30,20,14,' + (0.62 * Math.min(1, G.rebirthT * 2.2)).toFixed(3) + ')';
     ctx.fillRect(0, 0, W, H);
+    // 整个弹窗（含按钮）一起回弹放大入场
+    ctx.save();
+    ctx.translate(scW() / 2, H / 2); ctx.scale(0.84 + 0.16 * mp, 0.84 + 0.16 * mp); ctx.translate(-scW() / 2, -H / 2);
     ctx.save();
     ctx.translate(scW() / 2, H / 2);
     T.aCard(ctx, -296, -232, 600, 464, 20, A.card, { ink: A.b2, lw: 3, shadow: 4, shadowColor: 'rgba(40,22,10,0.45)', inner: true });
@@ -1923,13 +2052,15 @@
     ctx.fillText('当前品牌星 ' + G.stars + ' 颗（全局小费 ×' + starMult() + '）', 0, 62);
     ctx.restore();
     var c = rebirthCancelRect(), k = rebirthConfirmRect();
-    var txc = T.aBtn(ctx, c.x, c.y, c.w, c.h, 18, 'plain', { shadow: 3 });
-    var txk = T.aBtn(ctx, k.x, k.y, k.w, k.h, 18, 'danger', { shadow: 3 });
+    var prc = isPressed(c), prk = isPressed(k);
+    var txc = T.aBtn(ctx, c.x, c.y + (prc ? 2 : 0), c.w, c.h, 18, 'plain', { shadow: prc ? 0.5 : 3 });
+    var txk = T.aBtn(ctx, k.x, k.y + (prk ? 2 : 0), k.w, k.h, 18, 'danger', { shadow: prk ? 0.5 : 3 });
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = txc; ctx.font = 'bold 26px ' + FONT;
-    ctx.fillText('再想想', c.x + c.w / 2, c.y + c.h / 2 + 1);
+    ctx.fillText('再想想', c.x + c.w / 2, c.y + c.h / 2 + 1 + (prc ? 2 : 0));
     ctx.fillStyle = txk; ctx.font = 'bold 26px ' + FONT;
-    ctx.fillText('确认加盟', k.x + k.w / 2, k.y + k.h / 2 + 1);
+    ctx.fillText('确认加盟', k.x + k.w / 2, k.y + k.h / 2 + 1 + (prk ? 2 : 0));
+    ctx.restore();
     ctx.textBaseline = 'alphabetic';
   }
 
@@ -1945,6 +2076,9 @@ function drawPanel() {
     ctx.fillStyle = sg; ctx.fillRect(px + 3, CFG.HUD_H, 16, H - CFG.HUD_H);
     ctx.fillStyle = A.b1; ctx.fillRect(px, CFG.HUD_H, 3, H - CFG.HUD_H);
     ctx.fillStyle = 'rgba(60,35,15,0.10)'; ctx.fillRect(px + 3, CFG.HUD_H, W - px, 4);
+    // 面板滑入/滑出时内容淡入淡出（背景与木边保持实心，避免裁切生硬）
+    var openA = clamp((G.panelOpen - 0.15) / 0.55, 0, 1);
+    ctx.globalAlpha = openA;
 
     var tabs = panelTabs(), cur = Math.min(G.page, tabs.length - 1);
     var tab = tabs[cur];
@@ -1962,10 +2096,10 @@ function drawPanel() {
     ctx.textAlign = 'center'; ctx.fillStyle = '#7a5637'; ctx.font = 'bold 12px ' + FONT;
     ctx.fillText(hint, PX + PW - hw / 2, hy + 13);
 
-    // 页签行（搪瓷页签：激活橙底白字 / 未激活米底棕字）
+    // 页签行（搪瓷页签：激活橙底白字 / 未激活米底棕字；按下下沉 2px）
     for (var ti = 0; ti < tabs.length; ti++) {
-      var tr = tabRect(ti, tabs.length), on = ti === cur;
-      T.aBtn(ctx, tr.x, tr.y, tr.w, tr.h, 9, on ? 'primary' : 'plain');
+      var tr = tabRect(ti, tabs.length), on = ti === cur, pr = isPressed(tr), ty = tr.y + (pr ? 2 : 0);
+      T.aBtn(ctx, tr.x, ty, tr.w, tr.h, 9, on ? 'primary' : 'plain', { shadow: pr ? 0.4 : 2 });
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = on ? '#fff7e8' : '#6b4a30';
       if (tabs[ti].skill) {
@@ -1976,19 +2110,23 @@ function drawPanel() {
         var w2 = ctx.measureText(pts).width + 12;
         var sx0 = tr.x + tr.w / 2 - (w1 + 5 + w2) / 2;
         ctx.textAlign = 'left'; ctx.font = 'bold 14px ' + FONT; ctx.fillStyle = on ? '#fff7e8' : '#6b4a30';
-        ctx.fillText(lab, sx0, tr.y + tr.h / 2 + 1);
-        var pbx = sx0 + w1 + 5, pcy = tr.y + tr.h / 2;
+        ctx.fillText(lab, sx0, ty + tr.h / 2 + 1);
+        var pbx = sx0 + w1 + 5, pcy = ty + tr.h / 2;
         T.rr(ctx, pbx, pcy - 9, w2, 18, 9);
         ctx.fillStyle = on ? 'rgba(255,245,230,0.28)' : '#ecd7b4'; ctx.fill();
         ctx.fillStyle = on ? '#fff3dc' : '#7a5637'; ctx.font = 'bold 11px ' + FONT; ctx.textAlign = 'center';
         ctx.fillText(pts, pbx + w2 / 2, pcy + 1);
       } else {
         ctx.font = 'bold ' + (tabs.length >= 6 ? 12.5 : 14) + 'px ' + FONT;
-        ctx.fillText(tabs[ti].label, tr.x + tr.w / 2, tr.y + tr.h / 2 + 1, tr.w - 4);
+        ctx.fillText(tabs[ti].label, tr.x + tr.w / 2, ty + tr.h / 2 + 1, tr.w - 4);
       }
     }
 
-    // 卡片页 / 技能页
+    // 卡片页 / 技能页（切页签：内容上滑 8px + 淡入）
+    var tabP = easeOutCubic(G.tabAnim);
+    ctx.save();
+    ctx.globalAlpha = openA * tabP;
+    ctx.translate(0, (1 - tabP) * 8);
     if (tab.skill) {
       drawSkillGrid();
       drawRespecBtn();
@@ -2001,7 +2139,14 @@ function drawPanel() {
         var can = G.money >= cost && !upgradeMaxed(u);
         var sh = G.cards[u.id] || 0;
         var ox = sh > 0 ? Math.sin(sh * 90) * 6 : 0;
-        drawCard(u, r.x + ox, r.y, r.w, r.h, cost, can);
+        var pr = isPressed(r);
+        var bsc = bumpScale(u.id) * (pr ? 0.97 : 1);
+        if (bsc !== 1) {
+          var bcx = r.x + r.w / 2, bcy = r.y + r.h / 2;
+          ctx.save(); ctx.translate(bcx, bcy); ctx.scale(bsc, bsc); ctx.translate(-bcx, -bcy);
+        }
+        drawCard(u, r.x + ox, r.y, r.w, r.h, cost, can, pr);
+        if (bsc !== 1) ctx.restore();
       }
       // 下一章解锁提示条（虚线牛皮纸条 + 小锁）
       var nxc = CFG.chapters[G.chapter + 1];
@@ -2023,6 +2168,7 @@ function drawPanel() {
       ctx.fillStyle = '#7a5b40'; ctx.font = 'bold 13px ' + FONT;
       ctx.fillText(tipTxt, PX + 31, 525, PW - 42);
     }
+    ctx.restore();
 
     // 手持工具坞（面板底部横排，3D 工具图标）
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
@@ -2047,13 +2193,14 @@ function drawPanel() {
     ctx.font = 'bold 15px ' + FONT;
     ctx.fillText(ct.name + ' · ' + dn + ' ×' + ce.toFixed(1), PX + 40 + (PW - 48) / 2, 667, PW - 56);
 
-    // 底栏：重置存档 / 连锁加盟 / 收起
+    // 底栏：重置存档 / 连锁加盟 / 收起（按压下沉）
     var rb = resetBtnRect(), armed = G.resetArm > G.time;
     if (armed) {
-      var etx = T.aBtn(ctx, rb.x, rb.y, rb.w, rb.h, 9, 'danger');
+      var rpr = isPressed(rb), ryo = rpr ? 2 : 0;
+      var etx = T.aBtn(ctx, rb.x, rb.y + ryo, rb.w, rb.h, 9, 'danger', { shadow: rpr ? 0.4 : 2 });
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = etx; ctx.font = 'bold 13.5px ' + FONT;
-      ctx.fillText('确认重置?', rb.x + rb.w / 2, rb.y + rb.h / 2 + 1, rb.w - 6);
+      ctx.fillText('确认重置?', rb.x + rb.w / 2, rb.y + rb.h / 2 + 1 + ryo, rb.w - 6);
     } else {
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillStyle = A.mute; ctx.font = '12.5px ' + FONT;
@@ -2062,10 +2209,10 @@ function drawPanel() {
       ctx.fillStyle = 'rgba(150,121,90,0.7)'; ctx.fillRect(rb.x + 2, rb.y + rb.h / 2 + 9, rw, 1.2);
     }
     drawRebirthBtn();
-    var cb = panelCollapseRect();
-    var colTx = T.aBtn(ctx, cb.x, cb.y, cb.w, cb.h, 10, 'wood');
+    var cb = panelCollapseRect(), cpr = isPressed(cb), cyo = cpr ? 2 : 0;
+    var colTx = T.aBtn(ctx, cb.x, cb.y + cyo, cb.w, cb.h, 10, 'wood', { shadow: cpr ? 0.4 : 2.5 });
     ctx.fillStyle = colTx; ctx.font = 'bold 15px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('收起 ›', cb.x + cb.w / 2, cb.y + cb.h / 2 + 1);
+    ctx.fillText('收起 ›', cb.x + cb.w / 2, cb.y + cb.h / 2 + 1 + cyo);
     ctx.restore();
     ctx.textBaseline = 'alphabetic';
   }
@@ -2084,23 +2231,24 @@ function drawPanel() {
     ctx.fillStyle = sg; ctx.fillRect(bx, CFG.HUD_H, 14, H - CFG.HUD_H);
     ctx.fillStyle = A.b1; ctx.fillRect(bx, CFG.HUD_H, 2.5, H - CFG.HUD_H);
 
-    var t = edgeToggleRect();
+    var t = edgeToggleRect(), tpr = isPressed(t), tyo = tpr ? 2 : 0;
+    if (tpr) { T.rr(ctx, t.x + 1, t.y, t.w - 2, t.h, 8); ctx.fillStyle = 'rgba(255,235,200,0.22)'; ctx.fill(); }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff1d8';
-    ctx.font = 'bold 15px ' + FONT; ctx.fillText('‹', t.x + t.w / 2, t.y + 15);
+    ctx.font = 'bold 15px ' + FONT; ctx.fillText('‹', t.x + t.w / 2, t.y + 15 + tyo);
     ctx.font = 'bold 13px ' + FONT;
-    ctx.fillText('展', t.x + t.w / 2, t.y + 32);
-    ctx.fillText('开', t.x + t.w / 2, t.y + 47);
+    ctx.fillText('展', t.x + t.w / 2, t.y + 32 + tyo);
+    ctx.fillText('开', t.x + t.w / 2, t.y + 47 + tyo);
     ctx.fillStyle = 'rgba(255,220,170,0.25)'; ctx.fillRect(t.x + 2, t.y + t.h + 4, t.w - 4, 1.5);
 
     var tabs = panelTabs();
     var mi = [{ i: 0, g: '设' }, { i: tabs.length - 1, g: '技' }];
     for (var k = 0; k < mi.length; k++) {
-      var r = miniTabRect(k);
-      T.aCard(ctx, r.x, r.y, r.w, r.h, 8, '#fff3dd', { ink: '#b8412a', lw: 1.5, shadow: 2, shadowColor: '#7e2a18', inner: false });
+      var r = miniTabRect(k), mpr = isPressed(r), myo = mpr ? 2 : 0;
+      T.aCard(ctx, r.x, r.y + myo, r.w, r.h, 8, '#fff3dd', { ink: '#b8412a', lw: 1.5, shadow: mpr ? 0.4 : 2, shadowColor: '#7e2a18', inner: false });
       ctx.fillStyle = '#8a3520'; ctx.font = 'bold 16px ' + FONT;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(mi[k].g, r.x + r.w / 2, r.y + r.h / 2 + 1);
-      if (k === 1 && G.sp > 0) T.disc(ctx, r.x + r.w - 4, r.y + 4, 6, A.org, 0);
+      ctx.fillText(mi[k].g, r.x + r.w / 2, r.y + r.h / 2 + 1 + myo);
+      if (k === 1 && G.sp > 0) T.disc(ctx, r.x + r.w - 4, r.y + 4 + myo, 6, A.org, 0);
     }
 
     // 收起态左下：契合小条（3D 工具图标 + 文字）
@@ -2126,10 +2274,13 @@ function drawPanel() {
     var r = zoomCtlRect(), A = T.A;
     T.aCard(ctx, r.x, r.y, r.w, r.h, 20, A.cream, { ink: A.b1, lw: 2, shadow: 2, shadowColor: '#35200f', inner: false });
     var mr = zoomMinusRect(), pr = zoomPlusRect();
+    var mpr = isPressed(mr), ppr = isPressed(pr);
+    if (mpr) { T.disc(ctx, mr.x + mr.w / 2, mr.y + mr.h / 2, mr.h / 2 - 3, 'rgba(90,58,32,0.16)', 0); }
+    if (ppr) { T.disc(ctx, pr.x + pr.w / 2, pr.y + pr.h / 2, pr.h / 2 - 3, 'rgba(90,58,32,0.16)', 0); }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = A.ink;
     ctx.font = 'bold 22px ' + FONT;
-    ctx.fillText('−', mr.x + mr.w / 2, r.y + r.h / 2 + 1);
-    ctx.fillText('＋', pr.x + pr.w / 2, r.y + r.h / 2);
+    ctx.fillText('−', mr.x + mr.w / 2, r.y + r.h / 2 + 1 + (mpr ? 1.5 : 0));
+    ctx.fillText('＋', pr.x + pr.w / 2, r.y + r.h / 2 + (ppr ? 1.5 : 0));
     ctx.font = 'bold 15px ' + FONT; ctx.fillStyle = A.ink2;
     ctx.fillText(Math.round(zoomClamp(G.zoomUser, G.camStage) * 100) + '%', r.x + r.w / 2, r.y + r.h / 2 + 1);
   }
@@ -2141,13 +2292,13 @@ function drawPanel() {
     if (G.state === 'settled' && G.car) {
       var car = G.car;
       var p = Math.min(1, G.stateT / 0.18);
-      var ease = 1 - Math.pow(1 - p, 3);
+      var ease = easeOutBack(p);
       ctx.save();
-      ctx.globalAlpha = ease;
+      ctx.globalAlpha = Math.min(1, G.stateT / 0.1);
       ctx.translate(scW() / 2, H / 2 - 36);
       var sc = 0.82 + 0.18 * ease;
       ctx.scale(sc, sc);
-      ctx.rotate(-0.02);
+      ctx.rotate(-0.02 * p);
       T.aCard(ctx, -190, -114, 380, 240, 24, T.A.card, { ink: T.A.b2, lw: 3.5, shadow: 4, shadowColor: 'rgba(53,32,18,0.42)', inner: true });
       if (car.perfect) {
         T.star(ctx, -160, -92, 15, T.A.gold);
@@ -2199,9 +2350,11 @@ function drawPanel() {
       var ch = curChapter();
       var hasNext = G.chapter < CFG.chapters.length - 1;
       var t = G.time;
+      var bp = clamp(G.bannerInT / 0.3, 0, 1), bE = easeOutBack(bp);
       ctx.save();
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = Math.min(1, bp * 2.2);
       ctx.translate(scW() / 2, H / 2);
+      ctx.scale(0.84 + 0.16 * bE, 0.84 + 0.16 * bE);
       T.aCard(ctx, -270, -92, 540, 330, 20, T.A.card, { ink: T.A.b2, lw: 3, shadow: 4, shadowColor: 'rgba(53,32,18,0.42)', inner: true });
       T.star(ctx, -232, -62, 16, T.A.gold);
       T.star(ctx, 232, -62, 16, T.A.gold);
@@ -2214,15 +2367,16 @@ function drawPanel() {
         var nc = CFG.chapters[G.chapter + 1];
         ctx.fillStyle = T.A.ink2; ctx.font = 'bold 21px ' + FONT;
         ctx.fillText('下一章：第 ' + nc.no + ' 章 · ' + nc.title + '（解锁新车型 + 新设备）', 0, 48);
-        // 前往下一章按钮
+        // 前往下一章按钮（脉冲 + 按压下沉）
         var bcr = nextChapterRect();
         var bx = bcr.x - scW() / 2, by = bcr.y - H / 2, bcy = by + bcr.h / 2;   // 换算到横幅局部坐标
         var pulse = 1 + 0.03 * Math.sin(t * 6);
+        var bcpr = isPressed(bcr), byo = bcpr ? 2.5 : 0;
         ctx.save();
         ctx.translate(0, bcy); ctx.scale(pulse, pulse); ctx.translate(0, -bcy);
-        T.aBtn(ctx, bx, by, bcr.w, bcr.h, 18, 'gold', { lw: 2.4, shadow: 3 });
+        T.aBtn(ctx, bx, by + byo, bcr.w, bcr.h, 18, 'gold', { lw: 2.4, shadow: bcpr ? 0.6 : 3 });
         ctx.fillStyle = '#3a1e0a'; ctx.font = 'bold 27px ' + FONT;
-        ctx.fillText('前往第 ' + nc.no + ' 章  →', 0, bcy + 1);
+        ctx.fillText('前往第 ' + nc.no + ' 章  →', 0, bcy + 1 + byo);
         ctx.restore();
       } else {
         ctx.fillStyle = T.A.ink2; ctx.font = 'bold 22px ' + FONT;
@@ -2236,31 +2390,48 @@ function drawPanel() {
     if (G.state === 'settled' && G.car && !(G.chapterDone && G.bannerT <= 0 && G.chapter < CFG.chapters.length - 1)) {
       var nr = nextCarRect();
       var np = 1 + 0.03 * Math.sin(G.time * 6);
+      var npr = isPressed(nr), nyo = npr ? 2.5 : 0;
       ctx.save();
       ctx.translate(nr.x + nr.w / 2, nr.y + nr.h / 2); ctx.scale(np, np); ctx.translate(-(nr.x + nr.w / 2), -(nr.y + nr.h / 2));
-      T.aBtn(ctx, nr.x, nr.y, nr.w, nr.h, 20, 'gold', { lw: 2.4, shadow: 3 });
+      T.aBtn(ctx, nr.x, nr.y + nyo, nr.w, nr.h, 20, 'gold', { lw: 2.4, shadow: npr ? 0.6 : 3 });
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = '#3a1e0a'; ctx.font = 'bold 27px ' + FONT;
-      ctx.fillText('下一辆  →', nr.x + nr.w / 2, nr.y + nr.h / 2 + 1);
+      ctx.fillText('下一辆  →', nr.x + nr.w / 2, nr.y + nr.h / 2 + 1 + nyo);
       ctx.restore();
       ctx.textBaseline = 'alphabetic';
     }
 
-    // 新章节开场横幅
+    // 新章节开场横幅（木牌 + 从上方滑落回弹）
     if (G.openBannerT > 0) {
       var ch2 = curChapter();
       var t2 = 3.2 - G.openBannerT;
+      var sp = clamp(t2 / 0.34, 0, 1), se = easeOutBack(sp);
       ctx.save();
-      ctx.globalAlpha = Math.min(1, t2 / 0.25) * Math.min(1, G.openBannerT / 0.4);
-      ctx.translate(scW() / 2, H / 2); ctx.rotate(-0.012);
-      T.aCard(ctx, -245, -88, 490, 176, 20, 'rgba(58,42,32,0.97)', { ink: T.A.brass, lw: 2.5, shadow: 4, shadowColor: 'rgba(20,10,4,0.45)', inner: false });
+      ctx.globalAlpha = Math.min(1, t2 / 0.18) * Math.min(1, G.openBannerT / 0.4);
+      ctx.translate(scW() / 2, H / 2 - (1 - se) * 190);
+      ctx.rotate(-0.012 + (1 - sp) * 0.05);
+      ctx.save();
+      T.rr(ctx, -245, -88, 490, 176, 20); ctx.clip();
+      T.aWood(ctx, -245, -88, 490, 176);
+      // 木牌中央略压暗，突出字
+      var vg = ctx.createLinearGradient(0, -88, 0, 88);
+      vg.addColorStop(0, 'rgba(30,14,4,0.10)'); vg.addColorStop(0.5, 'rgba(30,14,4,0.30)'); vg.addColorStop(1, 'rgba(20,8,2,0.42)');
+      ctx.fillStyle = vg; ctx.fillRect(-245, -88, 490, 176);
+      ctx.restore();
+      T.rr(ctx, -245, -88, 490, 176, 20); ctx.strokeStyle = T.A.woodEdge; ctx.lineWidth = 4; ctx.stroke();
+      T.rr(ctx, -237, -80, 474, 160, 15); ctx.strokeStyle = 'rgba(255,214,140,0.55)'; ctx.lineWidth = 2; ctx.stroke();
+      // 黄铜铆钉
+      T.disc(ctx, -222, -66, 5, T.A.brass, 1.2, T.A.woodEdge);
+      T.disc(ctx, 222, -66, 5, T.A.brass, 1.2, T.A.woodEdge);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffd25a'; ctx.font = 'bold 30px ' + FONT;
-      ctx.fillText('第 ' + ch2.no + ' 章', 0, -46);
-      ctx.fillStyle = '#fff3d6'; ctx.font = 'bold 52px ' + FONT;
-      ctx.fillText(ch2.title, 0, 6);
-      ctx.fillStyle = 'rgba(255,243,214,0.85)'; ctx.font = 'bold 21px ' + FONT;
-      ctx.fillText(ch2.tagline || '', 0, 56);
+      ctx.fillStyle = '#3a1e0a'; ctx.font = 'bold 30px ' + FONT;
+      ctx.fillText('第 ' + ch2.no + ' 章', 1, -44);
+      ctx.fillStyle = '#ffd98a'; ctx.fillText('第 ' + ch2.no + ' 章', 0, -45);
+      ctx.fillStyle = '#3a1e0a'; ctx.font = 'bold 52px ' + FONT;
+      ctx.fillText(ch2.title, 1.5, 8);
+      ctx.fillStyle = '#fff3d6'; ctx.fillText(ch2.title, 0, 6);
+      ctx.fillStyle = 'rgba(255,243,214,0.92)'; ctx.font = 'bold 21px ' + FONT;
+      ctx.fillText(ch2.tagline || '', 0, 57);
       ctx.restore();
       ctx.textBaseline = 'alphabetic';
     }
@@ -2338,6 +2509,7 @@ function drawPanel() {
     var p = vp;
     G.pointer.x = clamp(p.x, 0, W);
     G.pointer.y = clamp(p.y, 0, H);
+    G.uiDown = true;
 
     // 连锁加盟确认弹窗优先拦截所有点击
     if (G.rebirthModal) {
@@ -2363,8 +2535,8 @@ function drawPanel() {
       // ---- 面板收起态：右侧竖条 + 缩放控件 ----
       if (pointIn(p, edgeToggleRect())) { G.panelTarget = 1; SFX.coin(); return; }
       var tabsC = panelTabs();
-      if (pointIn(p, miniTabRect(0))) { G.page = 0; G.panelTarget = 1; SFX.coin(); return; }
-      if (pointIn(p, miniTabRect(1))) { G.page = tabsC.length - 1; G.panelTarget = 1; SFX.coin(); return; }
+      if (pointIn(p, miniTabRect(0))) { G.page = 0; G.tabAnim = 0; G.panelTarget = 1; SFX.coin(); return; }
+      if (pointIn(p, miniTabRect(1))) { G.page = tabsC.length - 1; G.tabAnim = 0; G.panelTarget = 1; SFX.coin(); return; }
       if (pointIn(p, zoomMinusRect())) { stepZoom(-1); return; }
       if (pointIn(p, zoomPlusRect())) { stepZoom(1); return; }
       if (p.x >= W - 46) return;
@@ -2378,7 +2550,7 @@ function drawPanel() {
         return;
       }
       if (G.chapter >= ((CFG.rebirth && CFG.rebirth.unlockChapter) || 3) && pointIn(p, rebirthRect())) {
-        G.rebirthModal = true; SFX.coin(); return;
+        G.rebirthModal = true; G.rebirthT = 0; SFX.coin(); return;
       }
       // 工具坞（面板底部横排）
       var toolList = CFG.tools || [];
@@ -2387,7 +2559,10 @@ function drawPanel() {
       }
       var tabs = panelTabs();
       for (var ti = 0; ti < tabs.length; ti++) {
-        if (pointIn(p, tabRect(ti, tabs.length))) { G.page = ti; SFX.coin(); return; }
+        if (pointIn(p, tabRect(ti, tabs.length))) {
+          if (G.page !== ti) G.tabAnim = 0;
+          G.page = ti; SFX.coin(); return;
+        }
       }
       var tab = curTab();
       if (tab.skill) {
@@ -2432,6 +2607,7 @@ function drawPanel() {
     G.pointer.y = clamp(p.y, 0, H);
   }
   function onUp(e) {
+    G.uiDown = false;
     if (e && e.type === 'blur') { PTRS = {}; pinch0 = null; }
     else if (e && e.pointerId !== undefined) delete PTRS[e.pointerId];
     if (Object.keys(PTRS).length < 2) pinch0 = null;
@@ -2446,16 +2622,17 @@ function drawPanel() {
   function tryBuy(u) {
     if (upgradeMaxed(u)) {
       G.cards[u.id] = 0.28; SFX.deny();
-      G.pops.push({ x: scW() / 2, y: 400, vy: -55, life: 0.85, max: 0.85, text: u.name + ' 已满级', size: 27, color: '#ffd25a' });
+      G.pops.push({ x: scW() / 2, y: 400, vy: -55, life: 0.85, max: 0.85, tag: true, text: u.name + ' 已满级', size: 27, color: '#ffd25a' });
       return;
     }
     var c = upgradeCost(u);
     if (G.money >= c) {
       G.money -= c; G.L[u.id]++;
+      G.bumps[u.id] = 0.3;
       saveGame();
       SFX.buy();
       G.pops.push({
-        x: scW() / 2, y: 400, vy: -55, life: 0.85, max: 0.85,
+        x: scW() / 2, y: 400, vy: -55, life: 0.85, max: 0.85, tag: true,
         text: u.name + ' 升到 Lv.' + G.L[u.id], size: 27, color: '#9be7b4'
       });
     } else {
@@ -2467,18 +2644,19 @@ function drawPanel() {
   function tryBuySkill(s) {
     if (skillMaxed(s)) {
       G.cards[s.id] = 0.28; SFX.deny();
-      G.pops.push({ x: scW() / 2, y: 400, vy: -55, life: 0.85, max: 0.85, text: s.name + ' 已满级', size: 27, color: '#ffd25a' });
+      G.pops.push({ x: scW() / 2, y: 400, vy: -55, life: 0.85, max: 0.85, tag: true, text: s.name + ' 已满级', size: 27, color: '#ffd25a' });
       return;
     }
     var c = skillCost(s);
     if (G.sp >= c) {
       G.sp -= c; G.skills[s.id]++;
+      G.bumps[s.id] = 0.3;
       saveGame();
       SFX.buy();
-      G.pops.push({ x: scW() / 2, y: 400, vy: -55, life: 0.85, max: 0.85, text: s.name + ' 升到 Lv.' + G.skills[s.id], size: 27, color: '#9be7b4' });
+      G.pops.push({ x: scW() / 2, y: 400, vy: -55, life: 0.85, max: 0.85, tag: true, text: s.name + ' 升到 Lv.' + G.skills[s.id], size: 27, color: '#9be7b4' });
     } else {
       G.cards[s.id] = 0.28; SFX.deny();
-      G.pops.push({ x: scW() / 2, y: 400, vy: -55, life: 0.85, max: 0.85, text: '技能点不足（需要 ' + c + ' 点）', size: 26, color: '#ffb0a0' });
+      G.pops.push({ x: scW() / 2, y: 400, vy: -55, life: 0.85, max: 0.85, tag: true, text: '技能点不足（需要 ' + c + ' 点）', size: 26, color: '#ffb0a0' });
     }
   }
 
@@ -2492,9 +2670,9 @@ function drawPanel() {
     G.tool = 'smallGun'; G.toolsOwned = { smallGun: true };
     G.car = null; G.nextVehId = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
     G.camStage = -1; G.camAnim = null; G.cam = fullView(); G.parts.length = 0; G.pops.length = 0; G.resetArm = 0;
-    G.cards = {};
-    G.pointer.down = false; SFX.spray(false);
-    G.pops.push({ x: scW() / 2, y: 330, vy: -32, life: 2.0, max: 2.0, text: '连锁加盟成功！品牌星 +1 · 全局小费 ×' + starMult(), size: 34, color: '#ffd25a' });
+    G.cards = {}; G.bumps = {}; G.tabAnim = 1; G.toolPopT = 1; G.chipPopT = 1; G.bannerInT = 1; G.rebirthT = 1;
+    G.pointer.down = false; G.uiDown = false; SFX.spray(false);
+    G.pops.push({ x: scW() / 2, y: 330, vy: -32, life: 2.0, max: 2.0, tag: true, text: '连锁加盟成功！品牌星 +1 · 全局小费 ×' + starMult(), size: 34, color: '#ffd25a' });
     SFX.chapter();
     idlePreloadChapter();
     saveGame();
