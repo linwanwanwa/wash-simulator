@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download package
         run: |
-          URL="https://aka.doubaocdn.com/s/PbVZDvbe5C"
+          URL="https://aka.doubaocdn.com/s/nR5HVGFdoX"
           ok=0
           for i in 1 2 3; do
             if curl -4 -L --fail --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors -o /tmp/pkg.zip "$URL"; then ok=1; break; fi
@@ -40,5 +40,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "feat: M10r5 剩余污渍改为白色实心高亮（不降透明度 + 白色光边）" || echo "nothing to commit"
+          git commit -m "feat: M10r6 剩余污渍白色呼吸闪白高亮（62%~100% 起伏，低点仍清晰）" || echo "nothing to commit"
           git push
