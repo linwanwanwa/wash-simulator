@@ -2,8 +2,21 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>洗车模拟器 · M1 原型</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b1118">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="洗车模拟器">
+<meta name="screen-orientation" content="landscape">
+<meta name="x5-orientation" content="landscape">
+<meta name="full-screen" content="yes">
+<meta name="x5-fullscreen" content="true">
+<meta name="browsermode" content="application">
+<link rel="icon" href="assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png">
 <style>
   html, body {
     margin: 0; height: 100%; background: #0b1118; overflow: hidden;
@@ -19,15 +32,91 @@
     border-radius: 14px; background: #0f1620;
     box-shadow: 0 12px 60px rgba(0, 0, 0, .65);
   }
+  /* 竖屏（触摸设备）引导：请横握手机 */
+  #rot {
+    position: fixed; inset: 0; z-index: 99; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    background: #0b1118; color: #f7efe0;
+    font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  }
+  body.needrot #rot { display: flex; }
+  #rot .ph {
+    width: 62px; height: 102px; border: 4px solid #f7efe0; border-radius: 12px;
+    position: relative; animation: rot90 2.4s ease-in-out infinite;
+  }
+  #rot .ph:after {
+    content: ""; position: absolute; left: 50%; bottom: 8px; width: 22px; height: 4px;
+    border-radius: 2px; background: #f7efe0; transform: translateX(-50%);
+  }
+  @keyframes rot90 {
+    0%, 22% { transform: rotate(0deg); }
+    55%, 82% { transform: rotate(-90deg); }
+    100% { transform: rotate(-90deg); }
+  }
+  #rot .t1 { margin-top: 26px; font-size: 20px; font-weight: 700; }
+  #rot .t2 { margin-top: 8px; font-size: 13px; opacity: .62; }
+  #rotBtn {
+    margin-top: 22px; font-size: 13px; padding: 8px 20px; border-radius: 18px;
+    border: 1px solid rgba(247, 239, 224, .38); color: #f7efe0;
+    background: transparent; font-family: inherit;
+  }
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="game"></canvas></div>
+<div id="rot">
+  <div class="ph"></div>
+  <div class="t1">请把手机横过来</div>
+  <div class="t2">横屏全屏玩更顺手</div>
+  <button id="rotBtn">仍要竖屏玩</button>
+</div>
 <script>try{if(new URLSearchParams(location.search).get('demo')==='real')window.WASH_FORCE_VEH='sedanA';}catch(e){}</script>
-<script src="src/config.js?v=m10r2"></script>
-<script src="src/theme.js?v=m10r2"></script>
-<script src="src/sfx.js?v=m10r2"></script>
-<script src="src/cars.js?v=m10r2"></script>
-<script src="src/main.js?v=m10r2"></script>
+<script>
+(function () {
+  var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (document.documentElement.ontouchstart !== undefined);
+  var dismissed = false;
+  function needRot() {
+    return touch && !dismissed && window.innerHeight > window.innerWidth * 1.02
+      && !document.fullscreenElement && !document.webkitFullscreenElement;
+  }
+  function update() {
+    if (needRot()) document.body.classList.add('needrot'); else document.body.classList.remove('needrot');
+  }
+  window.addEventListener('resize', update);
+  window.addEventListener('orientationchange', function () { setTimeout(update, 120); });
+  var btn = document.getElementById('rotBtn');
+  if (btn) btn.addEventListener('click', function (e) { e.stopPropagation(); dismissed = true; update(); });
+  update();
+
+  // 首次触摸：请求全屏 + 锁横屏（Android Chrome 有效；失败静默，iOS 靠用户横握）
+  var tried = false;
+  function lockLand() {
+    try {
+      var o = window.screen && screen.orientation;
+      if (o && o.lock) { var p = o.lock('landscape'); if (p && p.catch) p.catch(function () {}); }
+    } catch (e) {}
+  }
+  document.addEventListener('fullscreenchange', function () { if (document.fullscreenElement) lockLand(); update(); });
+  document.addEventListener('webkitfullscreenchange', function () { if (document.webkitFullscreenElement) lockLand(); update(); });
+  document.addEventListener('pointerdown', function () {
+    if (tried) return;
+    tried = true;
+    if (!touch) return;
+    try {
+      var el = document.documentElement;
+      var rq = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (rq && !document.fullscreenElement && !document.webkitFullscreenElement) {
+        var p = rq.call(el);
+        if (p && p.then) p.then(lockLand, function () {}); else lockLand();
+      } else lockLand();
+    } catch (e) {}
+  }, true);
+})();
+</script>
+<script src="src/config.js?v=m10r3"></script>
+<script src="src/theme.js?v=m10r3"></script>
+<script src="src/sfx.js?v=m10r3"></script>
+<script src="src/cars.js?v=m10r3"></script>
+<script src="src/main.js?v=m10r3"></script>
 </body>
 </html>
