@@ -43,12 +43,13 @@ window.WASH = window.WASH || {};
   // 资源根路径：按 cars.js 自身位置推算（index.html 在 wash/、harness.html 在 wash/_shot/ 都能用）
   var _resBase = '';
   (function () { var sc = document.currentScript; if (sc && sc.src) _resBase = sc.src.replace(/src\/cars\.js(\?.*)?$/, ''); })();
+  var ASSET_VER = 'm10r8';   // 贴图缓存版本（与 index.html 的 ?v= 同步递增）
   // 贴图地址：优先用 WASH.EMBED_IMG 里的内嵌 data URI（单文件 / 打包版），否则走 assets/cars3d/*.webp
   // （WebP 带 alpha，同样画质下体积约为 PNG 的 1/4~1/5，手机流量加载快得多）
   function _assetUrl(id, key) {
     var em = WASH.EMBED_IMG && WASH.EMBED_IMG[id + '_' + key];
-    // 写实样板车替换了同名贴图，带版本号强制刷新缓存；其余车型保持原 URL 避免重复下载
-    var ver = id === 'sedanA' ? '?v=m9r1' : '';
+    // 全局贴图版本号：每次发版递增，强制浏览器拿新贴图（避免旧缓存里的旧模型）
+    var ver = '?v=' + ASSET_VER;
     return em || (_resBase + 'assets/cars3d/' + id + '_' + key + '.webp' + ver);
   }
   // 懒加载登记：启动时只为每张图建空 Image 占位，不下载；等车真正要出场（或切到新章节/测试）时再 KICK 赋 src
@@ -383,11 +384,28 @@ window.WASH = window.WASH || {};
     }
   };
 
-  // 开始下载某辆车的全部贴图（q34 + 四段机位 + 5 张污渍）；重复调用无副作用
+  // 首屏优先的贴图：q34 全景 + front 机位 + front 污渍（进场和第一段只用这三张）
+  var _EARLY_RE = /_q34\.|_front\.|_front_dirt\./;
+  function _kickEarly(id) {
+    var arr = _lazy[id], rest = [];
+    if (!arr) return rest;
+    for (var i = 0; i < arr.length; i++) {
+      var it = arr[i];
+      if (it.im.src) continue;
+      if (_EARLY_RE.test(it.url)) it.im.src = it.url;
+      else rest.push(it);
+    }
+    return rest;
+  }
+  // 只下首屏三张（空闲预载用，不抢当前车的带宽）
+  WASH.KICK_LIGHT = function (id) { _kickEarly(id); };
+  // 开始下载某辆车的全部贴图（q34 + 四段机位 + 5 张污渍），分两批：首屏三张先下，其余约 0.6 秒后再下
   WASH.KICK = function (id) {
-    var arr = _lazy[id];
-    if (!arr) return;
-    for (var i = 0; i < arr.length; i++) if (!arr[i].im.src) arr[i].im.src = arr[i].url;
+    var rest = _kickEarly(id);
+    if (!rest.length) return;
+    setTimeout(function () {
+      for (var j = 0; j < rest.length; j++) if (!rest[j].im.src) rest[j].im.src = rest[j].url;
+    }, 600);
   };
   WASH.KICK_ALL = function () { for (var id in _lazy) if (_lazy.hasOwnProperty(id)) WASH.KICK(id); };
   WASH.IS_READY = function (id) {

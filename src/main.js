@@ -42,7 +42,7 @@
     time: 0,
     money: 0,
     cum: 0,
-    L: { gun: 0, sponge: 0, towel: 0, sign: 0, pot: 0, wax: 0, auto: 0, renov: 0, brush: 0, conv: 0, member: 0, chain: 0, tunnel: 0 },
+    L: { gun: 0, sponge: 0, towel: 0, sign: 0, pot: 0, wax: 0, auto: 0, renov: 0, brush: 0, conv: 0, member: 0, chain: 0, tunnel: 0, force: 0 },
     carsWashed: 0,
     chapter: 0,        // 当前章节下标（0 = 第 1 章）
     chapterBase: 0,    // 本章开始时的累计营业额
@@ -272,7 +272,7 @@
   function panelTabs() {
     var tabs = [{ label: '基础设备', ids: ['gun', 'sponge', 'towel', 'sign'] }];
     if (G.chapter >= 1) tabs.push({ label: '2章·进阶', ids: ['pot', 'wax', 'auto', 'renov'] });
-    if (G.chapter >= 2) tabs.push({ label: '3章·车队', ids: ['brush', 'conv', 'member'] });
+    if (G.chapter >= 2) tabs.push({ label: '3章·车队', ids: ['brush', 'conv', 'member', 'force'] });
     if (G.chapter >= 3) tabs.push({ label: '4章·贵客', ids: ['chain'] });
     if (G.chapter >= 4) tabs.push({ label: '5章·海空', ids: ['tunnel'] });
     tabs.push({ label: '老板技能', skill: true, ids: [] });
@@ -306,6 +306,13 @@
   function settleMult() { return 1 + 0.15 * G.L.towel; }
   function manualSpeed() { return 1.0 * (1 + 0.20 * G.L.gun) * (1 + 0.10 * skillLv('dexterity') + 0.20 * skillLv('master')); }
   function waxMult() { return (1 + 0.20 * G.L.wax) * (1 + storeWax()) * (1 + 0.15 * skillLv('precision')); }
+  // 清洗力度：手动擦除力度 +15%/级；不拿手的污渍（契合 <1）每级少扣 10% 差距（弱项补强）
+  function forceMult() { return 1 + 0.15 * G.L.force; }
+  function toolEffForce(tool, dirtType) {
+    var e = toolEff(tool, dirtType);
+    if (e < 1) e = 1 - (1 - e) * Math.max(0, 1 - 0.10 * G.L.force);
+    return e;
+  }
   function autoRate() { return (0.5 * G.L.auto + 0.4 * G.L.pot + 2.5 * G.L.brush + 6 * G.L.tunnel) * (1 + 0.10 * skillLv('apprentice') + 0.15 * skillLv('brushcare') + 0.25 * skillLv('unmanned')); }   // 自动擦除（块/秒），滚刷 +2.5/级，隧道洗车机 +6/级
   // 传送带：每级减少来车间隔 0.08 秒，最多 23 级，最低 0.20 秒
   function carGap() { return Math.max(0.20, CFG.CAR_GAP - 0.08 * Math.min(23, G.L.conv)); }
@@ -516,8 +523,8 @@
     var lx = w.x - car.x, ly = w.y - car.y;
     var tool = curTool();
     var R = tool.R / G.cam.z;
-    var eff = toolEff(tool, stageDirtType(G.stage));
-    var a = Math.min(1, dt * CFG.ERASE_RATE * manualSpeed() * tool.power * eff);
+    var eff = toolEffForce(tool, stageDirtType(G.stage));
+    var a = Math.min(1, dt * CFG.ERASE_RATE * manualSpeed() * tool.power * eff * forceMult());
     WASH.eraseDirt(st.mud, lx, ly, R, a);
 
     // 水花 / 泡沫粒子（屏幕坐标，按工具变化颜色质感）
@@ -726,14 +733,16 @@
     idlePreloadChapter();
     saveGame();
   }
-  // 空闲时预下载当前章节其余车型（不挡首屏，也不抢当前出场车的带宽）
+  // 空闲时预下载当前章节其余车型的「首屏三张」（q34 + front 机位 + front 污渍），
+  // 不挡首屏，也不抢当前出场车的带宽；其余机位等该车真正出场时再下
   function idlePreloadChapter() {
     if (preloadTimer) clearTimeout(preloadTimer);
     preloadTimer = setTimeout(function () {
       preloadTimer = 0;
-      if (!WASH.KICK) return;
+      var kl = WASH.KICK_LIGHT || WASH.KICK;
+      if (!kl) return;
       var ids = curChapter().vehicles;
-      for (var i = 0; i < ids.length; i++) WASH.KICK(ids[i]);
+      for (var i = 0; i < ids.length; i++) kl(ids[i]);
     }, 1500);
   }
   var preloadTimer = 0;
@@ -828,7 +837,7 @@
         }
       } else if (G.state === 'settled') {
         G.stateT += dt;
-        if (G.stateT >= CFG.SETTLE_HOLD) { G.state = 'leave'; G.stateT = 0; }
+        // 收工后不再自动送车：停在这里等玩家点「下一辆」（见 drawBanners / onDown）
       } else if (G.state === 'leave') {
         G.stateT += dt;
         var q = Math.min(1, G.stateT / leaveTime());
@@ -895,6 +904,11 @@
   function rebirthConfirmRect() { return { x: scW() / 2 + 17, y: 500, w: 250, h: 64 }; }
   function rebirthCancelRect() { return { x: scW() / 2 - 267, y: 500, w: 250, h: 64 }; }
   function settleButtonRect() { return { x: scW() / 2 - 150, y: 654, w: 300, h: 72 }; }
+  // 收工后手动叫下一辆的按钮：平时在结算卡下方；通关横幅常驻时放到横幅下方
+  function nextCarRect() {
+    var lastBanner = G.chapterDone && G.bannerT <= 0 && !(G.chapter < CFG.chapters.length - 1);
+    return { x: scW() / 2 - 124, y: lastBanner ? 636 : H / 2 + 118, w: 248, h: 60 };
+  }
   function switchBtnRect() { return { x: W - 136, y: 16, w: 118, h: 60 }; }
   function resetBtnRect() { return { x: PX, y: 700, w: 84, h: 36 }; }
   function panelCollapseRect() { return { x: W - 130, y: 700, w: 114, h: 36 }; }
@@ -2111,6 +2125,20 @@ function drawPanel() {
       ctx.textBaseline = 'alphabetic';
     }
 
+    // 收工后手动「下一辆」按钮（章节完成横幅显示时由横幅的「前往第 N 章」按钮接管）
+    if (G.state === 'settled' && G.car && !(G.chapterDone && G.bannerT <= 0 && G.chapter < CFG.chapters.length - 1)) {
+      var nr = nextCarRect();
+      var np = 1 + 0.03 * Math.sin(G.time * 6);
+      ctx.save();
+      ctx.translate(nr.x + nr.w / 2, nr.y + nr.h / 2); ctx.scale(np, np); ctx.translate(-(nr.x + nr.w / 2), -(nr.y + nr.h / 2));
+      T.box(ctx, nr.x, nr.y, nr.w, nr.h, 22, T.yellow, { lw: 2.8, ink: 'rgba(120,80,20,0.55)' });
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = T.ink; ctx.font = 'bold 28px ' + FONT;
+      ctx.fillText('下一辆  →', nr.x + nr.w / 2, nr.y + nr.h / 2 + 1);
+      ctx.restore();
+      ctx.textBaseline = 'alphabetic';
+    }
+
     // 新章节开场横幅
     if (G.openBannerT > 0) {
       var ch2 = curChapter();
@@ -2213,6 +2241,11 @@ function drawPanel() {
     // 章节完成横幅：点「前往第 N 章」
     if (G.chapterDone && G.bannerT <= 0 && G.chapter < CFG.chapters.length - 1) {
       if (pointIn(p, nextChapterRect())) { startNextChapter(); return; }
+    }
+
+    // 收工后：点「下一辆」才送走当前车，叫下一辆
+    if (G.state === 'settled' && G.car && !(G.chapterDone && G.bannerT <= 0 && G.chapter < CFG.chapters.length - 1)) {
+      if (pointIn(p, nextCarRect())) { G.state = 'leave'; G.stateT = 0; SFX.coin(); return; }
     }
 
     // 换店按钮（顶栏右）
@@ -2376,7 +2409,7 @@ function drawPanel() {
   // 调试钩子（无头截图 / 数值自检用，不影响正常游玩）
   WASH._dbg = {
     G: G, update: update, render: render, settle: settle, tryBuy: tryBuy,
-    switchStore: switchStore, switchBtnRect: switchBtnRect, settleButtonRect: settleButtonRect,
+    switchStore: switchStore, switchBtnRect: switchBtnRect, settleButtonRect: settleButtonRect, nextCarRect: nextCarRect,
     toWorld: toWorld, toScreen: toScreen, updateStats: updateStats,
     startNextChapter: startNextChapter, checkChapter: checkChapter, nextChapterRect: nextChapterRect,
     panelTabs: panelTabs, curTab: curTab, tabRect: tabRect, cardRect: cardRect,

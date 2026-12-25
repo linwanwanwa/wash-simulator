@@ -37,7 +37,7 @@ WASH.CFG = {
     {
       no: 3, title: '车队上门', abs: 250000, target: 235000, tagline: '公交公司和工地队长找上门，大车车队来了',
       vehicles: ['bus', 'truck', 'mixer'],
-      upgrades: ['brush', 'conv', 'member']
+      upgrades: ['brush', 'conv', 'member', 'force']
     },
     {
       no: 4, title: '贵客临门', abs: 1500000, target: 1250000, tagline: '消防队来做公益清洗，房车贵客也找上门',
@@ -83,6 +83,7 @@ WASH.CFG = {
     { id: 'brush',  name: '自动滚刷', glyph: '刷', color: '#7a5cff', base: 25000, effect: '自动擦除 +2.5 块/秒' },
     { id: 'conv',   name: '传送带',   glyph: '带', color: '#2c8c7a', base: 40000, max: 23, effect: '来车间隔 −0.08 秒/级' },
     { id: 'member', name: '会员卡',   glyph: '卡', color: '#c9483f', base: 60000, effect: '全局小费 +15%/级' },
+    { id: 'force',  name: '清洗力度', glyph: '力', color: '#d9480f', base: 20000, effect: '擦除力度 +15%/级 · 弱项补强' },
     { id: 'chain',  name: '连锁招牌', glyph: '链', color: '#8a5a2b', base: 150000, effect: '全局小费 +20%/级' },
     { id: 'tunnel', name: '隧道洗车机', glyph: '隧', color: '#4a6fa5', base: 400000, effect: '自动擦除 +6 块/秒/级' }
   ],
