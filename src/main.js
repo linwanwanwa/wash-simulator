@@ -1159,10 +1159,10 @@
         var vf = (WASH.STAGE_VIEW_DEF && WASH.STAGE_VIEW_DEF[wantKey]) || showView;
         var svx = -vf.ax / vf.px * s, svy = -vf.ay / vf.px * s, svw = vf.iw / vf.px * s, svh = vf.ih / vf.px * s;
         ctx.drawImage(st.mud.canvas, svx, svy, svw, svh);
-        // 进度 ≥85%（当前部位，或最后一段时整车 ≥85%）→ 把剩余污渍染成黄色闪烁高亮，方便找漏掉的边角
+        // 进度 ≥85%（当前部位，或最后一段时整车 ≥85%）→ 把剩余污渍显示为白色高亮，方便找漏掉的边角
         var hiZone = st.clean >= 0.85 || (G.stage === car.stages.length - 1 && car.clean >= 0.85);
         if (G.state === 'wash' && G.stagePhase === 'work' && hiZone && !st.done) {
-          // 高亮缓存用半分辨率（413×313）：污渍本体仍按全分辨率画，高亮层只是半透明染色+柔光描边，
+          // 高亮缓存用半分辨率（413×313）：污渍本体仍按全分辨率画，高亮层只是白色染色+柔光描边，
           // 半分辨率放大后本来就是柔边，反而更贴合羽化，也把重建耗时降到约 1/8（手机不再卡顿）
           var HL_S = 0.5;
           var hw0 = Math.max(2, Math.round(st.mud.canvas.width * HL_S)), hh0 = Math.max(2, Math.round(st.mud.canvas.height * HL_S));
@@ -1176,13 +1176,17 @@
             st._hlT = G.time;
             var hx = hlC.getContext('2d');
             hx.globalCompositeOperation = 'source-over';
+            hx.globalAlpha = 1;
             hx.clearRect(0, 0, hw0, hh0);
-            // 1) 污渍内部只叠一层淡粉红（约 40%），保留原本的泥色纹理和羽化透明度
+            // 1) 剩余污渍 → 实白高亮：轮廓涂成纯白，并把偏淡的 alpha 拉满（不降透明，一眼可见）
             hx.drawImage(st.mud.canvas, 0, 0, hw0, hh0);
-            hx.globalCompositeOperation = 'source-in';
-            hx.fillStyle = 'rgba(255,92,218,0.4)';
-            hx.fillRect(0, 0, hw0, hh0);
-            // 2) 沿剩余污渍轮廓的荧光描边（半分辨率 + 小半径阴影：1~2 次绘制即可，开销很小）
+            var hImg = hx.getImageData(0, 0, hw0, hh0), hd = hImg.data;
+            for (var hi = 0; hi < hd.length; hi += 4) {
+              var ha = hd[hi + 3];
+              if (ha > 0) { hd[hi] = 255; hd[hi + 1] = 255; hd[hi + 2] = 255; hd[hi + 3] = Math.min(255, ha * 3); }
+            }
+            hx.putImageData(hImg, 0, 0);
+            // 2) 沿剩余污渍轮廓的白色外发光：多方向外扩成光边，再镂空中间（不用 shadow，避免大偏移阴影出错）
             var rimC = st._hlRim;
             if (!rimC) {
               rimC = document.createElement('canvas');
@@ -1191,15 +1195,17 @@
             }
             var rx = rimC.getContext('2d');
             rx.globalCompositeOperation = 'source-over';
+            rx.globalAlpha = 1;
             rx.clearRect(0, 0, hw0, hh0);
-            rx.save();
-            rx.shadowColor = 'rgba(255,48,204,1)';
-            rx.shadowBlur = 6;
-            rx.shadowOffsetX = 1000; rx.shadowOffsetY = 0;
-            rx.drawImage(st.mud.canvas, 0, 0, hw0, hh0, -1000, 0, hw0, hh0);
-            rx.drawImage(st.mud.canvas, 0, 0, hw0, hh0, -1000, 0, hw0, hh0);
-            rx.restore();
-            // 把污渍本体从阴影里减掉：只保留向外羽化的亮边，中央仍露出真实泥色
+            var HR = 4, HSTEP = 8;
+            var mw0 = st.mud.canvas.width, mh0 = st.mud.canvas.height;
+            for (var hi2 = 0; hi2 < HSTEP; hi2++) {
+              var ang = hi2 / HSTEP * Math.PI * 2;
+              rx.drawImage(st.mud.canvas, 0, 0, mw0, mh0, Math.round(Math.cos(ang) * HR), Math.round(Math.sin(ang) * HR), hw0, hh0);
+            }
+            rx.globalCompositeOperation = 'source-in';
+            rx.fillStyle = '#ffffff';
+            rx.fillRect(0, 0, hw0, hh0);
             rx.globalCompositeOperation = 'destination-out';
             rx.drawImage(st.mud.canvas, 0, 0, hw0, hh0);
             rx.globalCompositeOperation = 'source-over';
@@ -1207,9 +1213,8 @@
             hx.drawImage(rimC, 0, 0);
             st._hlVer = st.mud.ver;
           }
-          var hPulse = 0.72 + 0.26 * Math.sin(G.time * 7);
           ctx.save();
-          ctx.globalAlpha = Math.max(0.46, Math.min(1, hPulse));
+          ctx.globalAlpha = 1;
           ctx.drawImage(hlC, svx, svy, svw, svh);
           ctx.restore();
         }
