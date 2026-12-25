@@ -23,19 +23,25 @@
     var base = WASH.RES_BASE || '';
     function loadTool(img, url) {
       if (/^https?:/i.test(base)) img.crossOrigin = 'anonymous';
-      img.src = url;
-      // 多源兜底：某个源加载失败就换下一个（小程序端没有 WASH_ASSET_BASES，不启用）
-      if (window.WASH_ASSET_BASES) img.onerror = function () {
-        var bs = window.WASH_ASSET_BASES;
-        if ((this.__fb = (this.__fb || 0) + 1) >= bs.length) return;
-        var alt = WASH.altAssetUrl(this.src);
-        if (alt) this.src = alt;
+      var bs = window.WASH_ASSET_BASES, tries = 0, timer = 0;
+      img.onload = function () { clearTimeout(timer); tries = 0; };
+      // 多源兜底：某个源加载失败就换下一个；所有源都失败就隔几秒从主源重来（手机弱网自愈；小程序端没有 WASH_ASSET_BASES，不启用）
+      if (bs && bs.length) img.onerror = function () {
+        clearTimeout(timer);
+        tries++;
+        if (tries >= bs.length) {
+          timer = setTimeout(function () { tries = 0; img.removeAttribute('src'); img.src = url; }, 5000);
+          return;
+        }
+        var alt = WASH.altAssetUrl(img.src);
+        if (alt) img.src = alt;
       };
+      img.src = url;
     }
     for (var i = 0; i < ids.length; i++) {
-      var im = new Image(); loadTool(im, base + 'assets/tools_ui/' + ids[i] + '.webp?v=m13r3');
+      var im = new Image(); loadTool(im, base + 'assets/tools_ui/' + ids[i] + '.webp?v=m13r4');
       TOOL_ICONS[ids[i]] = im;
-      var ib = new Image(); loadTool(ib, base + 'assets/tools_ui/' + ids[i] + '_big.webp?v=m13r3');
+      var ib = new Image(); loadTool(ib, base + 'assets/tools_ui/' + ids[i] + '_big.webp?v=m13r4');
       TOOL_BIG[ids[i]] = ib;
     }
   })();

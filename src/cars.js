@@ -70,12 +70,27 @@ window.WASH = window.WASH || {};
     // CDN 多源加载的贴图是跨域的：必须带 CORS 取图，否则画到离屏 canvas 后 getImageData（污渍像素统计）会被判 tainted
     if (/^https?:/i.test(url)) im.crossOrigin = 'anonymous';
     if (typeof window !== 'undefined' && window.WASH_ASSET_BASES) {
-      var tries = 0, cur = url;
+      var bs = window.WASH_ASSET_BASES, tries = 0, cur = url, timer = 0, round = 0;
+      im.onload = function () { clearTimeout(timer); tries = 0; round = 0; };
       im.onerror = function () {
+        clearTimeout(timer);
         tries++;
-        if (tries >= window.WASH_ASSET_BASES.length) return;   // 所有源都失败，放弃
-        var alt = _altAssetUrl(cur);
-        if (alt) { cur = alt; im.src = alt; }
+        if (tries < bs.length) {
+          var alt = _altAssetUrl(cur);
+          if (alt) { cur = alt; im.src = alt; }
+          return;
+        }
+        // 所有源都失败：隔一会儿从主源再来一轮（手机弱网 / 切网 / 缓存抖动后能自动补出 3D 贴图，不会永久停在手绘回退）
+        round++;
+        var wait = Math.min(15000, 3000 * round);
+        (function retry() {
+          timer = setTimeout(function () {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { retry(); return; }
+            tries = 0; cur = url;
+            im.removeAttribute('src');
+            im.src = url;
+          }, wait);
+        })();
       };
     }
     (_lazy[id] = _lazy[id] || []).push({ im: im, url: url });

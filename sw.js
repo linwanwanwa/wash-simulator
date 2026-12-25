@@ -1,16 +1,17 @@
 /* 洗车模拟器 · Service Worker（本地缓存 / 离线可玩）
- * 策略：cache-first —— 首次联网后把脚本、贴图存进本地 CacheStorage，之后打开直接读本地（秒开）。
+ * 策略：页面导航（html）走 network-first —— 每次打开都拿最新页面，离线再用缓存兜底；
+ *       脚本、贴图仍走 cache-first —— 首次联网后存进本地 CacheStorage，之后秒开。
  * 发版注意：
  *   - 页面 / 脚本改动：递增 APP_VER（与 index.html 里的 VER 一致），脚本 URL 的 ?v= 同步改 → 新缓存 wash-app-<APP_VER>，旧 app 缓存自动清掉
  *   - 贴图改动：递增 cars.js 的 ASSET_VER（这里的 ASSET_VER 同步改）→ 新缓存 wash-img-<ASSET_VER>，旧图缓存自动清掉
  *   - 只改代码不改贴图时 ASSET_VER 不动 → 老玩家不用重新下 7MB 贴图
- *   - jsDelivr 的 URL 用版本 tag（CDN 常量里的 @m13r3）：分支 @main 有最长 12h 缓存会读到旧脚本，新 tag 是全新地址立刻生效；发版时 workflow 会打同名 tag
+ *   - jsDelivr 的 URL 用版本 tag（CDN 常量里的 @m13r4）：分支 @main 有最长 12h 缓存会读到旧脚本，新 tag 是全新地址立刻生效；发版时 workflow 会打同名 tag
  */
-var APP_VER = 'm13r3';
+var APP_VER = 'm13r4';
 var ASSET_VER = 'm13';
 var C_APP = 'wash-app-' + APP_VER;
 var C_IMG = 'wash-img-' + ASSET_VER;
-var CDN = 'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r3/';
+var CDN = 'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r4/';
 
 /* 安装：预缓存页面壳 + 6 个脚本（贴图不预缓存，玩到哪辆车就顺手缓存哪辆车） */
 self.addEventListener('install', function (e) {
@@ -58,7 +59,9 @@ function netFetch(req, u) {
   });
 }
 
-/* 请求处理：cache-first，命中直接返回；没命中走网络并顺手写入缓存 */
+/* 请求处理：
+ *   - 页面导航（打开 / 刷新）：network-first，拿最新 index.html 并回写缓存；断网才用缓存兜底
+ *   - 其它（脚本、贴图）：cache-first，命中直接返回；没命中走网络并顺手写入缓存 */
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
@@ -66,6 +69,27 @@ self.addEventListener('fetch', function (e) {
   try { u = new URL(req.url); } catch (err) { return; }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
   if (!isOurs(u)) return;
+
+  // 页面导航：network-first（避免旧的缓存页面一直把玩家锁在老版本）
+  if (req.mode === 'navigate') {
+    e.respondWith(
+      fetch(req, { cache: 'no-store' }).then(function (res) {
+        if (res && res.ok) {
+          var c1 = res.clone(), c2 = res.clone();
+          caches.open(C_APP).then(function (cache) {
+            cache.put(self.registration.scope + 'index.html', c1).catch(function () {});
+            cache.put(self.registration.scope, c2).catch(function () {});
+          }).catch(function () {});
+        }
+        return res;
+      }).catch(function () {
+        return caches.match(self.registration.scope + 'index.html', { ignoreSearch: true }).then(function (hit) {
+          return hit || caches.match(self.registration.scope, { ignoreSearch: true });
+        });
+      })
+    );
+    return;
+  }
 
   var isImg = /\/assets\/cars3d\//.test(u.pathname);
   var cacheName = isImg ? C_IMG : C_APP;
@@ -78,10 +102,6 @@ self.addEventListener('fetch', function (e) {
           try { cache.put(req, res.clone()); } catch (err) {}
         }
         return res;
-      }).catch(function (err) {
-        // 没网又没命中：页面导航兜底回本地缓存的 index.html
-        if (req.mode === 'navigate') return caches.match(self.registration.scope + 'index.html', { ignoreSearch: true });
-        throw err;
       });
     });
   }));
