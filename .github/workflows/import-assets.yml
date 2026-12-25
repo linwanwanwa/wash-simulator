@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download package
         run: |
-          URL="https://aka.doubaocdn.com/s/YsVU6FGk34"
+          URL="https://aka.doubaocdn.com/s/JVQjktRQM9"
           ok=0
           for i in 1 2 3; do
             if curl -4 -L --fail --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors -o /tmp/pkg.zip "$URL"; then ok=1; break; fi
@@ -40,5 +40,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "feat: M10r8 下一辆手动按钮 + 清洗力度升级 + 贴图版本号/分批加载" || echo "nothing to commit"
+          git commit -m "feat: M10r9 收工预载下一辆贴图 + 加载动画加首次稍慢提示" || echo "nothing to commit"
           git push
