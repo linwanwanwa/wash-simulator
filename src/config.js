@@ -2,11 +2,23 @@
 window.WASH = window.WASH || {};
 
 WASH.CFG = {
-  W: 750, H: 1334,
-  HUD_H: 170,
-  FLOOR_Y: 838,
-  CAR_X: 375,
-  PANEL_Y: 880,
+  // ===== M10 横版（1334×750）：左景 + 右侧可收起面板 =====
+  W: 1334, H: 750,
+  HUD_H: 92,            // 顶栏高度
+  SCENE_CY: 421,        // 场景区垂直中心（= 相机锚点 Y）
+  CY_FULL: 646,         // 全景：车底中心在屏幕上的 y
+  CY_CLOSE_E: 676,      // 特写：面板展开时车底中心 y
+  CY_CLOSE_C: 646,      // 特写：面板收起时车底中心 y
+  Z_FULL_E: 1.16,       // 全景 z：面板展开 / 收起
+  Z_FULL_C: 1.45,
+  Z_CLOSE_E: 1.32,      // 特写 z：面板展开 / 收起（收起默认放大一档）
+  Z_CLOSE_C: 1.85,
+  Z_MIN: 1.0,           // 手动缩放倍率（相对当前默认）
+  Z_MAX: 1.35,
+  PANEL_W: 414,         // 右侧面板展开宽度
+  PANEL_COLLAPSED_W: 46,// 收起后只剩一条竖条
+  FLOOR_Y: 838,         // 世界坐标：地面线
+  CAR_X: 375,           // 世界坐标：车位中心
 
   chapter: { no: 1, title: '开张大吉', target: 1000 },
 
