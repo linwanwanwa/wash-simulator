@@ -1213,8 +1213,10 @@
             hx.drawImage(rimC, 0, 0);
             st._hlVer = st.mud.ver;
           }
+          // 白色呼吸闪白：在 62%~100% 之间起伏，低点也保持看得清
+          var hPulse = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(G.time * 7));
           ctx.save();
-          ctx.globalAlpha = 1;
+          ctx.globalAlpha = hPulse;
           ctx.drawImage(hlC, svx, svy, svw, svh);
           ctx.restore();
         }
