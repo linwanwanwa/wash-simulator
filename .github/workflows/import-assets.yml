@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download package
         run: |
-          URL="https://aka.doubaocdn.com/s/wF4ibOkV6s"
+          URL="https://aka.doubaocdn.com/s/FnBnL1quPP"
           ok=0
           for i in 1 2 3; do
             if curl -4 -L --fail --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors -o /tmp/pkg.zip "$URL"; then ok=1; break; fi
@@ -36,9 +36,10 @@ jobs:
           cp "$SRC/index.html" ./index.html
           cp "$SRC/manifest.json" ./manifest.json
           cp "$SRC/README.md" ./README.md
+          cp "$SRC/sw.js" ./sw.js
           ls assets/cars3d | wc -l
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "feat: M12r1 第1章5辆车接入老王3D场景（实机q34主视图+污渍层）" || echo "nothing to commit"
+          git commit -m "feat: M12r2 加载加速（jsDelivr 镜像多源兜底 + Service Worker 本地缓存）" || echo "nothing to commit"
           git push
