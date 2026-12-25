@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download package
         run: |
-          URL="https://aka.doubaocdn.com/s/Iz646rSWG6"
+          URL="https://aka.doubaocdn.com/s/ZkrznNkm5I"
           ok=0
           for i in 1 2 3; do
             if curl -4 -L --fail --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors -o /tmp/pkg.zip "$URL"; then ok=1; break; fi
@@ -41,9 +41,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "feat: M13 第1章四段特写换用 3D 干净底图 + 3D 预烘焙污渍层（5 车 40 张 WebP）" || echo "nothing to commit"
+          git commit -m "fix: M13r1 开屏动画等首车贴图加载完再淡出进入（慢网首车等待放宽到20秒）" || echo "nothing to commit"
           git push
       - name: Tag release for jsDelivr
         run: |
-          git tag -f m13
-          git push -f origin m13
+          git tag -f m13r1
+          git push -f origin m13r1
