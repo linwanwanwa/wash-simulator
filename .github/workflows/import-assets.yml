@@ -16,13 +16,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download package
         run: |
-          URL="https://aka.doubaocdn.com/s/cC56cBKDf8"
+          URL="https://aka.doubaocdn.com/s/AeHAusXpxE"
           ok=0
           for i in 1 2 3; do
-            if curl -4 -L --fail --connect-timeout 20 --max-time 180 --retry 2 --retry-all-errors -o /tmp/pkg.zip "$URL"; then ok=1; break; fi
+            if curl -4 -L --fail --connect-timeout 20 --max-time 600 --retry 2 --retry-all-errors -o /tmp/pkg.zip "$URL"; then ok=1; break; fi
             echo "attempt $i failed"; sleep 5
           done
-          if [ "$ok" != "1" ]; then curl -4 -L --fail --connect-timeout 20 --max-time 180 -o /tmp/pkg.zip "$URL?x=1"; fi
+          if [ "$ok" != "1" ]; then curl -4 -L --fail --connect-timeout 20 --max-time 600 -o /tmp/pkg.zip "$URL?x=1"; fi
           ls -l /tmp/pkg.zip
           rm -rf /tmp/pkg && mkdir -p /tmp/pkg && unzip -o -q /tmp/pkg.zip -d /tmp/pkg
           ls -la /tmp/pkg | head -20
@@ -41,9 +41,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "feat: M13r7 真实比例（1m=138.3px 重算 17 车尺寸）+ 高顶版老王洗车房底板 + 大车全景自动拉远 + 四段特写同系数" || echo "nothing to commit"
+          git commit -m "feat: M13r8 老王洗车房封闭3D房间 + 主镜头绕车（5 车镜头帧/过渡/3D污渍特写）" || echo "nothing to commit"
           git push
       - name: Tag release for jsDelivr
         run: |
-          git tag -f m13r7
-          git push -f origin m13r7
+          git tag -f m13r8
+          git push -f origin m13r8
