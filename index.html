@@ -178,7 +178,9 @@
         // M13r2：同时等洗车房背景就绪（老王店 3D 底图 + 吊灯 + meta），避免先闪一下旧手绘背景再切 3D
         var shop = (typeof G.shop === 'number') ? G.shop : 0;
         var gwOk = (shop !== 0 || !window.WASH.GW) ? true : (WASH.GW.allReady ? WASH.GW.allReady() : WASH.GW.ready());
-        if (G.car.dirtReady && imgsOk && gwOk) { clearInterval(t); hide(); }
+        // 老王店封闭房间镜头帧：首车是支持的车型时，等整套镜头帧就绪再开屏（失败自动退回旧背景，不卡死）
+        var orbOk = (shop !== 0 || !window.WASH.ORBIT || !WASH.ORBIT.supported(id)) ? true : WASH.ORBIT.ready(id);
+        if (G.car.dirtReady && imgsOk && gwOk && orbOk) { clearInterval(t); hide(); }
       }
     } catch (e) {}
   }, 100);
@@ -189,11 +191,11 @@
 /* 脚本多源兜底加载：按顺序尝试（前一个 7 秒内没加载完或加载出错就换下一个源）。
    镜像走 jsDelivr（国内访问比 GitHub Pages 快得多），最后兜底 GitHub Pages 本家（不设超时，慢也等它）。 */
 (function () {
-  var VER = 'm13r7';
+  var VER = 'm13r8';
   var BASES = [
-    'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r7/',
-    'https://cdn.jsdmirror.com/gh/linwanwanwa/wash-simulator@m13r7/',
-    'https://testingcf.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r7/',
+    'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r8/',
+    'https://cdn.jsdmirror.com/gh/linwanwanwa/wash-simulator@m13r8/',
+    'https://testingcf.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r8/',
     'https://linwanwanwa.github.io/wash-simulator/'
   ];
   /* 本地调试（127.0.0.1 / localhost）：直接读本地文件，不去拉 CDN 上的线上版本 */
@@ -201,7 +203,7 @@
     BASES = [new URL('./', location.href).href];
   }
   window.WASH_ASSET_BASES = BASES;
-  var FILES = ['config.js', 'theme.js', 'sfx.js', 'cars.js', 'garage_wang.js', 'main.js'];
+  var FILES = ['config.js', 'theme.js', 'sfx.js', 'cars.js', 'garage_wang.js', 'orbit_wang.js', 'main.js'];
   function loadOne(name) {
     var el = document.createElement('script');
     var bi = 0, settled = false, timer = 0;

@@ -227,6 +227,11 @@ window.WASH = window.WASH || {};
   };
   // 按车身局部坐标 (lx, ly) 擦除（radiusLocal 为车身局部单位半径）
   W.eraseDirt = function (mud, lx, ly, radiusLocal, strength) {
+    if (mud.orb) {
+      var f = mud.orb;
+      W.eraseDirtTex(mud, f.ox + (lx - f.lx0) / f.sx, f.oy + (ly - f.ly0) / f.sy, radiusLocal / ((f.sx + f.sy) / 2), strength);
+      return;
+    }
     W.eraseDirtTex(mud, lx / mud.K + mud.ax, ly / mud.K + mud.ay, radiusLocal / mud.K, strength);
   };
   // 把整张污渍贴图裁到该部位机位里对应的作业区域（按车身在画面中的实际包围盒取比例，四段各自适配）
@@ -464,6 +469,7 @@ window.WASH = window.WASH || {};
   WASH.KICK_LIGHT = function (id) { _kickEarly(id); };
   // 开始下载某辆车的全部贴图（q34 + 四段机位 + 5 张污渍），分两批：首屏三张先下，其余约 0.6 秒后再下
   WASH.KICK = function (id) {
+    if (W.ORBIT && W.ORBIT.KICK) W.ORBIT.KICK(id);   // 老王店封闭房间镜头帧（只在支持的车型里生效）
     var rest = _kickEarly(id);
     if (!rest.length) return;
     setTimeout(function () {

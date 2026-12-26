@@ -155,6 +155,7 @@
     bossActive: false, // 正在洗巨无霸（不写入存档；刷新后回到订单邀请）
     bossDone: false,   // 巨无霸订单已完成（通关 → 自由模式；写入存档）
     ending: false,     // 通关结局卡展示中
+    orbitLastId: null, // 老王店封闭房间：上一辆出场的车（空档期继续保持封闭房间底图）
   };
 
   function store() { return CFG.stores[G.shop]; }
@@ -227,6 +228,7 @@
     G.pointer.down = false; G.uiDown = false; SFX.spray(false);
     G.cards = {}; G.bumps = {};
     G.tabAnim = 1; G.toolPopT = 1; G.chipPopT = 1; G.bannerInT = 1; G.rebirthT = 1;
+    G.orbitLastId = null;
   }
 
   /* ==================== 相机（世界 ↔ 屏幕） ==================== */
@@ -318,11 +320,32 @@
     var c = G.cam;
     return { x: (wx - c.x) * c.z + CAM_AX, y: (wy - c.y) * c.z + CAM_AY };
   }
+  // 封閉房间镜头段（老王店 + 支持车型）：-1 全景 ↔ 0..3 特写 之间走真实机位过渡帧
+  function orbitAnimCar() {
+    var O = WASH.ORBIT;
+    if (!O || G.shop !== 0 || !G.car) return null;
+    var id = G.car.veh.id;
+    return (O.supported(id) && O.active(id)) ? id : null;
+  }
+  function orbitPairFor(from, to) {
+    if (from === -1 && to === 0) return { key: 'wide_front', dirty: true };
+    if (from >= 0 && from < 3 && to === from + 1) return { key: ['front_side', 'side_top', 'top_back'][from], dirty: false };
+    if (from === 3 && to === -1) return { key: 'back_wide', dirty: false };
+    return null;
+  }
   // 切到某个阶段（-1 全景 / 0..3 特写），做缓动过渡；目标值每帧重算 → 面板开合/手动缩放即时生效
   function camTo(stage, dur) {
     if (typeof stage !== 'number') return;
-    G.camAnim = { fromStage: G.camStage, t: 0, dur: Math.max(0.01, dur) };
+    var fromStage = G.camStage;
+    G.camAnim = { fromStage: fromStage, t: 0, dur: Math.max(0.01, dur) };
     G.camStage = stage;
+    if (orbitAnimCar()) {
+      var oi = orbitPairFor(fromStage, stage);
+      if (oi && WASH.ORBIT.ANIM_DUR && WASH.ORBIT.ANIM_DUR[oi.key]) {
+        G.camAnim.orbit = oi;
+        G.camAnim.dur = WASH.ORBIT.ANIM_DUR[oi.key];
+      }
+    }
   }
   function updateCam(dt) {
     CAM_AX = scW() / 2;
@@ -579,6 +602,7 @@
         dirtReady: false, dirtWait: 0, q34Dirt: null
       };
       buildBossPhaseStages(G.car);
+      G.orbitLastId = veh.id;
       SFX.vip();
       G.pops.push({ x: scW() / 2, y: 300, vy: -38, life: 1.8, max: 1.8, tag: true, text: '★ 终局订单 · 巨无霸登场！', size: 42, color: '#ffbe2e' });
       G.state = 'enter'; G.stateT = 0;
@@ -609,6 +633,7 @@
       SFX.vip();
       G.pops.push({ x: scW() / 2, y: 300, vy: -38, life: 1.5, max: 1.5, tag: true, text: '★ 贵客包场 · 收益 ×3', size: 42, color: '#ffbe2e' });
     }
+    G.orbitLastId = veh.id;
     G.state = 'enter'; G.stateT = 0;
     G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
     G.camStage = -1; G.camAnim = null; G.cam = fullView();
@@ -746,7 +771,8 @@
     if (b.gold) amount *= 4;                 // 金泥块：单块收益 ×4
     if (car.vip) amount *= 3;                // 贵客包场：整车收益 ×3
     G.money += amount; G.cum += amount;
-    var sp = toScreen(car.x + b.x, car.y + b.y - 12);
+    var bm0 = (st.mud && st.mud.orb && WASH.ORBIT) ? WASH.ORBIT.mapLocal(st.mud, b.x, b.y) : b;
+    var sp = toScreen(car.x + bm0.x, car.y + bm0.y - 12);
     G.pops.push({
       x: Math.max(70, Math.min(scW() - 70, sp.x)), y: Math.max(CFG.HUD_H + 60, Math.min(H - 70, sp.y)),
       vy: -95, life: b.gold ? 1.15 : 0.95, max: b.gold ? 1.15 : 0.95,
@@ -756,7 +782,7 @@
     for (var i = 0; i < 12; i++) {
       var a = Math.random() * Math.PI * 2, s = 80 + Math.random() * 220;
       G.parts.push({
-        x: car.x + b.x, y: car.y + b.y,
+        x: car.x + bm0.x, y: car.y + bm0.y,
         vx: Math.cos(a) * s, vy: Math.sin(a) * s - 120,
         life: 0.35 + Math.random() * 0.3, max: 0.6,
         r: 3 + Math.random() * 4.5, ink: true,
@@ -907,6 +933,7 @@
     G.openBannerT = 0;
     G.car = null;
     G.nextVehId = null;
+    G.orbitLastId = null;
     G.camStage = -1; G.camAnim = null; G.cam = fullView();
     G.parts.length = 0; G.pops.length = 0;
     G.state = 'gap'; G.stateT = 0;
@@ -936,6 +963,7 @@
     G.page = 0;
     G.car = null;
     G.nextVehId = null;
+    G.orbitLastId = null;
     G.camStage = -1; G.camAnim = null; G.cam = fullView();
     G.parts.length = 0; G.pops.length = 0;
     G.state = 'gap'; G.stateT = 0;
@@ -984,7 +1012,7 @@
         sh.phase = 'hold'; sh.t = 0;
         if (sh.kind === 'chapter') applyNextChapter();
         else if (sh.kind === 'boss') applyBossOrder();
-        else { G.shop = sh.to; saveGame(); }
+        else { G.shop = sh.to; G.orbitLastId = null; saveGame(); }
       } else if (sh.phase === 'hold' && sh.t >= CFG.SHUT_HOLD) {
         sh.phase = 'open'; sh.t = 0;
       } else if (sh.phase === 'open' && sh.t >= CFG.SHUT_OPEN) {
@@ -1366,6 +1394,57 @@
   }
 
   /* ==================== 车辆与泥渍（世界坐标） ==================== */
+  // 剩余污渍白色高亮缓存（半分辨率 412×312）：白色实心 + 轮廓外发光，擦除后按 mud.ver 节流重建
+  function ensureDirtHl(st) {
+    var HL_S = 0.5;
+    var hw0 = Math.max(2, Math.round(st.mud.canvas.width * HL_S)), hh0 = Math.max(2, Math.round(st.mud.canvas.height * HL_S));
+    var hlC = st._hl;
+    if (!hlC) {
+      hlC = document.createElement('canvas');
+      hlC.width = hw0; hlC.height = hh0;
+      st._hl = hlC; st._hlVer = -1;
+    }
+    if (st._hlVer !== st.mud.ver && (!st._hlT || G.time - st._hlT > 0.12)) {
+      st._hlT = G.time;
+      var hx = hlC.getContext('2d');
+      hx.globalCompositeOperation = 'source-over';
+      hx.globalAlpha = 1;
+      hx.clearRect(0, 0, hw0, hh0);
+      hx.drawImage(st.mud.canvas, 0, 0, hw0, hh0);
+      var hImg = hx.getImageData(0, 0, hw0, hh0), hd = hImg.data;
+      for (var hi = 0; hi < hd.length; hi += 4) {
+        var ha = hd[hi + 3];
+        if (ha > 0) { hd[hi] = 255; hd[hi + 1] = 255; hd[hi + 2] = 255; hd[hi + 3] = Math.min(255, ha * 3); }
+      }
+      hx.putImageData(hImg, 0, 0);
+      var rimC = st._hlRim;
+      if (!rimC) {
+        rimC = document.createElement('canvas');
+        rimC.width = hw0; rimC.height = hh0;
+        st._hlRim = rimC;
+      }
+      var rx = rimC.getContext('2d');
+      rx.globalCompositeOperation = 'source-over';
+      rx.globalAlpha = 1;
+      rx.clearRect(0, 0, hw0, hh0);
+      var HR = 4, HSTEP = 8;
+      var mw0 = st.mud.canvas.width, mh0 = st.mud.canvas.height;
+      for (var hi2 = 0; hi2 < HSTEP; hi2++) {
+        var ang = hi2 / HSTEP * Math.PI * 2;
+        rx.drawImage(st.mud.canvas, 0, 0, mw0, mh0, Math.round(Math.cos(ang) * HR), Math.round(Math.sin(ang) * HR), hw0, hh0);
+      }
+      rx.globalCompositeOperation = 'source-in';
+      rx.fillStyle = '#ffffff';
+      rx.fillRect(0, 0, hw0, hh0);
+      rx.globalCompositeOperation = 'destination-out';
+      rx.drawImage(st.mud.canvas, 0, 0, hw0, hh0);
+      rx.globalCompositeOperation = 'source-over';
+      hx.globalCompositeOperation = 'source-over';
+      hx.drawImage(rimC, 0, 0);
+      st._hlVer = st.mud.ver;
+    }
+    return hlC;
+  }
   function drawCarSprite(sp) {
     var s = WASH.SPRITE_S;
     ctx.drawImage(sp.image, -sp.ax / sp.px * s, -sp.ay / sp.px * s, sp.iw / sp.px * s, sp.ih / sp.px * s);
@@ -1415,57 +1494,7 @@
         // 进度 ≥85%（当前部位，或最后一段时整车 ≥85%）→ 把剩余污渍显示为白色高亮，方便找漏掉的边角
         var hiZone = st.clean >= 0.85 || (G.stage === car.stages.length - 1 && car.clean >= 0.85);
         if (G.state === 'wash' && G.stagePhase === 'work' && hiZone && !st.done) {
-          // 高亮缓存用半分辨率（413×313）：污渍本体仍按全分辨率画，高亮层只是白色染色+柔光描边，
-          // 半分辨率放大后本来就是柔边，反而更贴合羽化，也把重建耗时降到约 1/8（手机不再卡顿）
-          var HL_S = 0.5;
-          var hw0 = Math.max(2, Math.round(st.mud.canvas.width * HL_S)), hh0 = Math.max(2, Math.round(st.mud.canvas.height * HL_S));
-          var hlC = st._hl;
-          if (!hlC) {
-            hlC = document.createElement('canvas');
-            hlC.width = hw0; hlC.height = hh0;
-            st._hl = hlC; st._hlVer = -1;
-          }
-          if (st._hlVer !== st.mud.ver && (!st._hlT || G.time - st._hlT > 0.12)) {
-            st._hlT = G.time;
-            var hx = hlC.getContext('2d');
-            hx.globalCompositeOperation = 'source-over';
-            hx.globalAlpha = 1;
-            hx.clearRect(0, 0, hw0, hh0);
-            // 1) 剩余污渍 → 实白高亮：轮廓涂成纯白，并把偏淡的 alpha 拉满（不降透明，一眼可见）
-            hx.drawImage(st.mud.canvas, 0, 0, hw0, hh0);
-            var hImg = hx.getImageData(0, 0, hw0, hh0), hd = hImg.data;
-            for (var hi = 0; hi < hd.length; hi += 4) {
-              var ha = hd[hi + 3];
-              if (ha > 0) { hd[hi] = 255; hd[hi + 1] = 255; hd[hi + 2] = 255; hd[hi + 3] = Math.min(255, ha * 3); }
-            }
-            hx.putImageData(hImg, 0, 0);
-            // 2) 沿剩余污渍轮廓的白色外发光：多方向外扩成光边，再镂空中间（不用 shadow，避免大偏移阴影出错）
-            var rimC = st._hlRim;
-            if (!rimC) {
-              rimC = document.createElement('canvas');
-              rimC.width = hw0; rimC.height = hh0;
-              st._hlRim = rimC;
-            }
-            var rx = rimC.getContext('2d');
-            rx.globalCompositeOperation = 'source-over';
-            rx.globalAlpha = 1;
-            rx.clearRect(0, 0, hw0, hh0);
-            var HR = 4, HSTEP = 8;
-            var mw0 = st.mud.canvas.width, mh0 = st.mud.canvas.height;
-            for (var hi2 = 0; hi2 < HSTEP; hi2++) {
-              var ang = hi2 / HSTEP * Math.PI * 2;
-              rx.drawImage(st.mud.canvas, 0, 0, mw0, mh0, Math.round(Math.cos(ang) * HR), Math.round(Math.sin(ang) * HR), hw0, hh0);
-            }
-            rx.globalCompositeOperation = 'source-in';
-            rx.fillStyle = '#ffffff';
-            rx.fillRect(0, 0, hw0, hh0);
-            rx.globalCompositeOperation = 'destination-out';
-            rx.drawImage(st.mud.canvas, 0, 0, hw0, hh0);
-            rx.globalCompositeOperation = 'source-over';
-            hx.globalCompositeOperation = 'source-over';
-            hx.drawImage(rimC, 0, 0);
-            st._hlVer = st.mud.ver;
-          }
+          var hlC = ensureDirtHl(st);
           // 白色呼吸闪白：在 62%~100% 之间起伏，低点也保持看得清
           var hPulse = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(G.time * 7));
           ctx.save();
@@ -1791,7 +1820,10 @@
     // 引导箭头：当前部位还基本没擦时，提示擦这里
     if (G.stagePhase === 'work' && st.clean < 0.03) {
       var ax = 0, ay = 0;
-      for (var b = 0; b < st.blocks.length; b++) { ax += car.x + st.blocks[b].x; ay += car.y + st.blocks[b].y; }
+      for (var b = 0; b < st.blocks.length; b++) {
+        var gbP = st.mud && st.mud.orb && WASH.ORBIT ? WASH.ORBIT.mapLocal(st.mud, st.blocks[b].x, st.blocks[b].y) : st.blocks[b];
+        ax += car.x + gbP.x; ay += car.y + gbP.y;
+      }
       ax /= st.blocks.length; ay /= st.blocks.length;
       var sp = toScreen(ax, ay);
       var bob = Math.sin(G.time * 5) * 6;
@@ -2660,6 +2692,76 @@ function drawPanel() {
     }
   }
 
+  /* ==================== 封闭房间镜头帧（老王店 · 绕车四段） ==================== */
+  function orbitView() {
+    var O = WASH.ORBIT;
+    if (!O || G.shop !== 0) return null;
+    var car = G.car;
+    if (!car) {
+      var lid = G.orbitLastId;
+      if (lid && O.supported(lid) && O.active(lid)) return { id: lid, kind: 'empty' };
+      return null;
+    }
+    var id = car.veh.id;
+    if (!O.supported(id) || !O.active(id)) return null;
+    if (G.state === 'enter') return { id: id, kind: 'full', dirty: true };
+    if (G.state === 'settled' || G.state === 'leave') return { id: id, kind: 'full', dirty: false };
+    if (G.state !== 'wash') return null;
+    var a = G.camAnim;
+    if (a && a.orbit) return { id: id, kind: 'anim', anim: a.orbit, t: a.t / a.dur };
+    if (G.camStage < 0) return { id: id, kind: 'full', dirty: false };
+    return { id: id, kind: 'station', name: O.STAGE_NAMES[Math.max(0, Math.min(3, G.stage))] };
+  }
+  function drawOrbit(ov) {
+    var O = WASH.ORBIT, car = G.car;
+    if (ov.kind === 'empty') { O.drawWideBg(ctx, ov.id, CFG.CAR_X, CFG.FLOOR_Y); return; }
+    if (ov.kind === 'full') {
+      if (car && O.drawFull(ctx, ov.id, ov.dirty, car.x, car.y, CFG.CAR_X, CFG.FLOOR_Y)) return;
+      if (!car) { O.drawWideBg(ctx, ov.id, CFG.CAR_X, CFG.FLOOR_Y); return; }
+    }
+    if (ov.kind === 'anim' && car) {
+      if (O.drawAnim(ctx, ov.id, ov.anim, ov.t, car.x, car.y)) return;
+      if (ov.anim.key === 'back_wide' || ov.anim.key === 'wide_front') {
+        if (O.drawFull(ctx, ov.id, ov.anim.dirty, car.x, car.y, CFG.CAR_X, CFG.FLOOR_Y)) return;
+      }
+      ov = { id: ov.id, kind: 'station', name: O.STAGE_NAMES[Math.max(0, Math.min(3, G.stage))] };
+    }
+    if (ov.kind === 'station' && car) {
+      O.drawStationBg(ctx, ov.id, ov.name, car.x, car.y);
+      var stO = car.stages && car.stages[G.stage];
+      if (O.drawStation(ctx, ov.id, ov.name, car.x, car.y, stO, G.time)) {
+        if (stO && stO.mud && !stO.wiped) {
+          var hiO = stO.clean >= 0.85 || (G.stage === car.stages.length - 1 && car.clean >= 0.85);
+          if (G.state === 'wash' && G.stagePhase === 'work' && hiO && !stO.done) {
+            ensureDirtHl(stO);
+            var hPulseO = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(G.time * 7));
+            ctx.save();
+            ctx.globalAlpha = hPulseO;
+            O.drawStationHi(ctx, ov.id, ov.name, car.x, car.y, stO);
+            ctx.restore();
+          }
+          if (G.state === 'wash') {
+            for (var gbi = 0; gbi < stO.blocks.length; gbi++) {
+              var gbO = stO.blocks[gbi];
+              if (gbO.gold && !gbO.paid) {
+                var mpO = O.mapLocal(stO.mud, gbO.x, gbO.y);
+                T.star(ctx, car.x + mpO.x, car.y + mpO.y - 2 * stageScale(car.veh.id), (7 + 1.8 * Math.sin(G.time * 7 + gbi)) * stageScale(car.veh.id), '#ffe066');
+              }
+            }
+          }
+        }
+        return;
+      }
+      O.drawStationShadow(ctx, ov.id, ov.name, car.x, car.y);
+      drawCar();
+      return;
+    }
+    // 兜底：素材不完整时走旧背景
+    drawBackdrop(store());
+    drawCar();
+    if (G.shop === 0 && WASH.GW && WASH.GW.ready()) WASH.GW.drawLamp(ctx, G.time);
+  }
+
   /* ==================== 渲染 ==================== */
   function render() {
     applyTransform();
@@ -2677,9 +2779,14 @@ function drawPanel() {
       var gwz = G.cam.z;
       if (WASH.GW.setView) WASH.GW.setView(G.cam.x - CAM_AX / gwz, G.cam.y - CAM_AY / gwz, W / gwz, H / gwz);
     }
-    drawBackdrop(p);
-    drawCar();
-    if (G.shop === 0 && WASH.GW && WASH.GW.ready()) WASH.GW.drawLamp(ctx, G.time);
+    var ov = orbitView();
+    if (ov) {
+      drawOrbit(ov);
+    } else {
+      drawBackdrop(p);
+      drawCar();
+      if (G.shop === 0 && WASH.GW && WASH.GW.ready()) WASH.GW.drawLamp(ctx, G.time);
+    }
     drawParticles('world');
     ctx.restore();
 
