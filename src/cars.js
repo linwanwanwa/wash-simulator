@@ -111,7 +111,10 @@ window.WASH = window.WASH || {};
     rv:       { img: _resBase + 'assets/cars3d/rv_q34.webp',       iw: 1739, ih: 851, px: 2.5, ax: 869.3, ay: 722.8 },
     firetruck:{ img: _resBase + 'assets/cars3d/firetruck_q34.webp',iw: 1720, ih: 914, px: 2.5, ax: 859.9, ay: 785.3 },
     plane:    { img: _resBase + 'assets/cars3d/plane_q34.webp',    iw: 1796, ih: 971, px: 2.5, ax: 896.5, ay: 812.6 },
-    yacht:    { img: _resBase + 'assets/cars3d/yacht_q34.webp',    iw: 1623, ih: 1030, px: 2.5, ax: 783.7, ay: 909.2 }
+    yacht:    { img: _resBase + 'assets/cars3d/yacht_q34.webp',    iw: 1623, ih: 1030, px: 2.5, ax: 783.7, ay: 909.2 },
+    /* ---- 第 6 章：常规车「火箭」+ 终局 BOSS「巨无霸」（3D 预渲染，Blender 蒸汽朋克移动城堡） ---- */
+    rocket:   { img: _resBase + 'assets/cars3d/rocket_q34.webp',  iw: 1085, ih: 867,  px: 1.87, ax: 532.0, ay: 725.0 },
+    boss:     { img: _resBase + 'assets/cars3d/boss_q34.webp',    iw: 939,  ih: 970,  px: 1.83, ax: 465.0, ay: 849.0 }
   };
   W.CAR3D = CAR3D;
   W.SPRITE_S = 1.06;
@@ -134,7 +137,7 @@ window.WASH = window.WASH || {};
   };
   W.STAGE_VIEW_DEF = STAGE_VIEW_DEF;   // 固定取景框（完整 3300×2500 坐标系），污渍层绘制时按它定位
   // 每车四段机位裁剪掉透明留白后的实际贴图元数据（2× 预渲染 → 裁到车身 bbox → WebP）
-  var STAGE_VIEW_META = {"sedanA":{"front":{"w":1650,"h":1286,"ax":825.0,"ay":1136.1},"side":{"w":2100,"h":1098,"ax":1050.0,"ay":922.9},"top":{"w":1900,"h":1413,"ax":950.0,"ay":1187.0},"back":{"w":1850,"h":1074,"ax":925.0,"ay":912.3}},"sedanB":{"front":{"w":1843,"h":1139,"ax":889,"ay":1007.1},"side":{"w":2014,"h":1065,"ax":896,"ay":1000.9},"top":{"w":2009,"h":1239,"ax":922,"ay":855.0},"back":{"w":1891,"h":1134,"ax":988,"ay":996.3}},"sedanC":{"front":{"w":1952,"h":923,"ax":979,"ay":772.1},"side":{"w":2098,"h":809,"ax":955,"ay":739.9},"top":{"w":2120,"h":1238,"ax":1009,"ay":801.0},"back":{"w":2000,"h":873,"ax":1007,"ay":733.3}},"scooter":{"front":{"w":1226,"h":1075,"ax":525,"ay":996.1},"side":{"w":1406,"h":1099,"ax":580,"ay":1049.9},"top":{"w":1377,"h":944,"ax":575,"ay":720.0},"back":{"w":1265,"h":1188,"ax":729,"ay":1084.3}},"tricycle":{"front":{"w":1440,"h":1057,"ax":589,"ay":967.1},"side":{"w":1656,"h":1091,"ax":660,"ay":1029.9},"top":{"w":1619,"h":1138,"ax":650,"ay":848.0},"back":{"w":1484,"h":1195,"ax":880,"ay":1071.3}},"van":{"front":{"w":1967,"h":1278,"ax":931,"ay":1138.1},"side":{"w":2117,"h":1182,"ax":901,"ay":1113.9},"top":{"w":2139,"h":1379,"ax":957,"ay":961.0},"back":{"w":2018,"h":1250,"ax":1073,"ay":1102.3}},"suv":{"front":{"w":2032,"h":1309,"ax":987,"ay":1168.1},"side":{"w":2204,"h":1199,"ax":976,"ay":1130.9},"top":{"w":2221,"h":1382,"ax":1027,"ay":948.0},"back":{"w":2088,"h":1271,"ax":1083,"ay":1122.3}},"sport":{"front":{"w":1975,"h":995,"ax":979,"ay":844.1},"side":{"w":2122,"h":830,"ax":955,"ay":760.9},"top":{"w":2144,"h":1327,"ax":1009,"ay":890.0},"back":{"w":2025,"h":876,"ax":1032,"ay":733.3}},"bus":{"front":{"w":2346,"h":1416,"ax":1145,"ay":1259.1},"side":{"w":2494,"h":1317,"ax":1086,"ay":1240.9},"top":{"w":2517,"h":1648,"ax":1146,"ay":1174.0},"back":{"w":2393,"h":1386,"ax":1244,"ay":1217.3}},"truck":{"front":{"w":2326,"h":1407,"ax":1099,"ay":1255.1},"side":{"w":2521,"h":1274,"ax":1091,"ay":1196.9},"top":{"w":2538,"h":1680,"ax":1143,"ay":1220.0},"back":{"w":2378,"h":1396,"ax":1266,"ay":1224.3}},"mixer":{"front":{"w":2288,"h":1363,"ax":1026,"ay":1217.1},"side":{"w":2480,"h":1233,"ax":1001,"ay":1154.9},"top":{"w":2497,"h":1554,"ax":1055,"ay":1104.0},"back":{"w":2341,"h":1390,"ax":1308,"ay":1213.3}},"rv":{"front":{"w":2483,"h":1432,"ax":1200,"ay":1271.1},"side":{"w":2639,"h":1309,"ax":1136,"ay":1229.9},"top":{"w":2660,"h":1715,"ax":1194,"ay":1219.0},"back":{"w":2530,"h":1425,"ax":1329,"ay":1246.3}},"firetruck":{"front":{"w":2470,"h":1478,"ax":1206,"ay":1315.1},"side":{"w":2635,"h":1427,"ax":1156,"ay":1347.9},"top":{"w":2656,"h":1660,"ax":1213,"ay":1170.0},"back":{"w":2515,"h":1523,"ax":1309,"ay":1346.3}},"plane":{"front":{"w":2635,"h":1626,"ax":1261,"ay":1487.1},"side":{"w":2907,"h":1475,"ax":1451,"ay":1360.9},"top":{"w":2890,"h":2032,"ax":1402,"ay":1368.0},"back":{"w":2705,"h":1427,"ax":1410,"ay":1234.3}},"yacht":{"front":{"w":2763,"h":1707,"ax":1352,"ay":1618.1},"side":{"w":2858,"h":1677,"ax":1357,"ay":1597.9},"top":{"w":2951,"h":1647,"ax":1419,"ay":1228.0},"back":{"w":2827,"h":1693,"ax":1449,"ay":1528.3}}};
+  var STAGE_VIEW_META = {"sedanA":{"front":{"w":1650,"h":1286,"ax":825.0,"ay":1136.1},"side":{"w":2100,"h":1098,"ax":1050.0,"ay":922.9},"top":{"w":1900,"h":1413,"ax":950.0,"ay":1187.0},"back":{"w":1850,"h":1074,"ax":925.0,"ay":912.3}},"sedanB":{"front":{"w":1843,"h":1139,"ax":889,"ay":1007.1},"side":{"w":2014,"h":1065,"ax":896,"ay":1000.9},"top":{"w":2009,"h":1239,"ax":922,"ay":855.0},"back":{"w":1891,"h":1134,"ax":988,"ay":996.3}},"sedanC":{"front":{"w":1952,"h":923,"ax":979,"ay":772.1},"side":{"w":2098,"h":809,"ax":955,"ay":739.9},"top":{"w":2120,"h":1238,"ax":1009,"ay":801.0},"back":{"w":2000,"h":873,"ax":1007,"ay":733.3}},"scooter":{"front":{"w":1226,"h":1075,"ax":525,"ay":996.1},"side":{"w":1406,"h":1099,"ax":580,"ay":1049.9},"top":{"w":1377,"h":944,"ax":575,"ay":720.0},"back":{"w":1265,"h":1188,"ax":729,"ay":1084.3}},"tricycle":{"front":{"w":1440,"h":1057,"ax":589,"ay":967.1},"side":{"w":1656,"h":1091,"ax":660,"ay":1029.9},"top":{"w":1619,"h":1138,"ax":650,"ay":848.0},"back":{"w":1484,"h":1195,"ax":880,"ay":1071.3}},"van":{"front":{"w":1967,"h":1278,"ax":931,"ay":1138.1},"side":{"w":2117,"h":1182,"ax":901,"ay":1113.9},"top":{"w":2139,"h":1379,"ax":957,"ay":961.0},"back":{"w":2018,"h":1250,"ax":1073,"ay":1102.3}},"suv":{"front":{"w":2032,"h":1309,"ax":987,"ay":1168.1},"side":{"w":2204,"h":1199,"ax":976,"ay":1130.9},"top":{"w":2221,"h":1382,"ax":1027,"ay":948.0},"back":{"w":2088,"h":1271,"ax":1083,"ay":1122.3}},"sport":{"front":{"w":1975,"h":995,"ax":979,"ay":844.1},"side":{"w":2122,"h":830,"ax":955,"ay":760.9},"top":{"w":2144,"h":1327,"ax":1009,"ay":890.0},"back":{"w":2025,"h":876,"ax":1032,"ay":733.3}},"bus":{"front":{"w":2346,"h":1416,"ax":1145,"ay":1259.1},"side":{"w":2494,"h":1317,"ax":1086,"ay":1240.9},"top":{"w":2517,"h":1648,"ax":1146,"ay":1174.0},"back":{"w":2393,"h":1386,"ax":1244,"ay":1217.3}},"truck":{"front":{"w":2326,"h":1407,"ax":1099,"ay":1255.1},"side":{"w":2521,"h":1274,"ax":1091,"ay":1196.9},"top":{"w":2538,"h":1680,"ax":1143,"ay":1220.0},"back":{"w":2378,"h":1396,"ax":1266,"ay":1224.3}},"mixer":{"front":{"w":2288,"h":1363,"ax":1026,"ay":1217.1},"side":{"w":2480,"h":1233,"ax":1001,"ay":1154.9},"top":{"w":2497,"h":1554,"ax":1055,"ay":1104.0},"back":{"w":2341,"h":1390,"ax":1308,"ay":1213.3}},"rv":{"front":{"w":2483,"h":1432,"ax":1200,"ay":1271.1},"side":{"w":2639,"h":1309,"ax":1136,"ay":1229.9},"top":{"w":2660,"h":1715,"ax":1194,"ay":1219.0},"back":{"w":2530,"h":1425,"ax":1329,"ay":1246.3}},"firetruck":{"front":{"w":2470,"h":1478,"ax":1206,"ay":1315.1},"side":{"w":2635,"h":1427,"ax":1156,"ay":1347.9},"top":{"w":2656,"h":1660,"ax":1213,"ay":1170.0},"back":{"w":2515,"h":1523,"ax":1309,"ay":1346.3}},"plane":{"front":{"w":2635,"h":1626,"ax":1261,"ay":1487.1},"side":{"w":2907,"h":1475,"ax":1451,"ay":1360.9},"top":{"w":2890,"h":2032,"ax":1402,"ay":1368.0},"back":{"w":2705,"h":1427,"ax":1410,"ay":1234.3}},"yacht":{"front":{"w":2763,"h":1707,"ax":1352,"ay":1618.1},"side":{"w":2858,"h":1677,"ax":1357,"ay":1597.9},"top":{"w":2951,"h":1647,"ax":1419,"ay":1228.0},"back":{"w":2827,"h":1693,"ax":1449,"ay":1528.3}},"rocket":{"front":{"w":1734,"h":1834,"ax":975.0,"ay":1547.1},"side":{"w":1835,"h":1307,"ax":957.0,"ay":1233.9},"top":{"w":1721,"h":1490,"ax":869.0,"ay":1031.0},"back":{"w":1631,"h":1379,"ax":770.0,"ay":1144.3}},"boss":{"front":{"w":1111,"h":1697,"ax":597.0,"ay":1497.1},"side":{"w":1341,"h":1235,"ax":650.0,"ay":1191.9},"top":{"w":1185,"h":1171,"ax":590.0,"ay":852.0},"back":{"w":1065,"h":1283,"ax":492.0,"ay":1131.3}}};
   W.STAGE_VIEW_META = STAGE_VIEW_META;
   W.STAGE_VIEW_KEYS = ['front', 'side', 'top', 'back'];
   for (var _k2 in CAR3D) {
@@ -388,6 +391,27 @@ window.WASH = window.WASH || {};
   W.clearDirt = function (mud) {
     var m = mud.ctx || (mud.ctx = mud.canvas.getContext('2d'));
     m.clearRect(0, 0, mud.canvas.width, mud.canvas.height);
+    mud.ver = (mud.ver || 0) + 1;
+  };
+  // 第 6 章 BOSS：把预烘焙污渍层加浓（叠画自身数遍 → 半透明泥点变厚实），让深色木铜车身上的泥更醒目
+  W.boostDirt = function (mud, passes) {
+    var c = mud.canvas, m = mud.ctx || (mud.ctx = c.getContext('2d'));
+    var t = document.createElement('canvas'); t.width = c.width; t.height = c.height;
+    t.getContext('2d').drawImage(c, 0, 0);
+    for (var i = 0; i < (passes || 1); i++) { m.save(); m.globalAlpha = 0.62; m.drawImage(t, 0, 0); m.restore(); }
+    mud.ver = (mud.ver || 0) + 1;
+  };
+  // 第 6 章 BOSS 换阶段：把污渍贴图镜像 / 翻转，让每阶段看起来是新糊上去的一层泥（镜像不改变外接框，区域蒙版 / 轮廓蒙版照常对齐）
+  W.flipDirt = function (mud, phase) {
+    var c = mud.canvas, m = mud.ctx || (mud.ctx = c.getContext('2d'));
+    var t = document.createElement('canvas'); t.width = c.width; t.height = c.height;
+    t.getContext('2d').drawImage(c, 0, 0);
+    m.save();
+    m.globalCompositeOperation = 'copy';
+    m.translate(c.width, 0); m.scale(-1, 1);
+    if (phase >= 2) { m.translate(0, c.height); m.scale(1, -1); }
+    m.drawImage(t, 0, 0);
+    m.restore();
     mud.ver = (mud.ver || 0) + 1;
   };
   // 金泥块标记：在污渍贴图上叠一层金色油膜闪点（保持 ×4 收益的视觉提示）
@@ -646,6 +670,8 @@ window.WASH = window.WASH || {};
   CARS.firetruck= { w: 700, h: 360, sprite: CAR3D.firetruck, draw: CARS.sedan.draw };
   CARS.plane   = { w: 720, h: 380, sprite: CAR3D.plane,    draw: CARS.sedan.draw };
   CARS.yacht   = { w: 720, h: 400, sprite: CAR3D.yacht,    draw: CARS.sedan.draw };
+  CARS.rocket  = { w: 600, h: 380, sprite: CAR3D.rocket,   draw: CARS.sedan.draw };
+  CARS.boss    = { w: 560, h: 420, sprite: CAR3D.boss,     draw: CARS.sedan.draw };
 
   /* ================= 分部位（固定顺序：前 → 侧 → 上 → 后） =================
    * fx / fy：镜头聚焦点（车身局部坐标）；zoom：特写倍数；count：该部位泥块数；area：泥块生成区域
@@ -745,6 +771,19 @@ window.WASH = window.WASH || {};
       { id: 'side',  name: '船身侧面', fx: 0,    fy: -80, zoom: 1.55, count: 4, area: { x0: -180, x1: 200,  y0: -150, y1: -30,  rMin: 24, rMax: 30 } },
       { id: 'top',   name: '甲板顶面', fx: 30,   fy: -155, zoom: 1.55, count: 3, area: { x0: -100, x1: 160,  y0: -220, y1: -135, rMin: 20, rMax: 25 } },
       { id: 'back',  name: '船尾',     fx: 180,  fy: -75, zoom: 1.65, count: 3, area: { x0: 90,   x1: 260,  y0: -140, y1: -30,  rMin: 24, rMax: 30 } }
+    ],
+    /* ---- 第 6 章「巨无霸」：火箭（常规车 16 块）+ 巨无霸（BOSS：每阶段 4 段 × 10 块 = 40 块，共 3 阶段） ---- */
+    rocket: [
+      { id: 'front', name: '火箭头',   fx: -60, fy: -110, zoom: 1.55, count: 4, area: { x0: -180, x1: 20,  y0: -190, y1: -30, rMin: 22, rMax: 28 } },
+      { id: 'side',  name: '箭身侧面', fx: 0,   fy: -140, zoom: 1.55, count: 4, area: { x0: -180, x1: 160, y0: -230, y1: -40, rMin: 22, rMax: 28 } },
+      { id: 'top',   name: '箭体顶面', fx: 0,   fy: -130, zoom: 1.55, count: 4, area: { x0: -160, x1: 160, y0: -210, y1: -40, rMin: 22, rMax: 28 } },
+      { id: 'back',  name: '尾焰喷口', fx: 60,  fy: -120, zoom: 1.55, count: 4, area: { x0: -70,  x1: 160, y0: -200, y1: -40, rMin: 22, rMax: 28 } }
+    ],
+    boss: [
+      { id: 'front', name: '车头前脸', fx: -30, fy: -150, zoom: 1.55, count: 10, area: { x0: -126, x1: 108, y0: -290, y1: -10, rMin: 22, rMax: 28 } },
+      { id: 'side',  name: '船身侧面', fx: 0,   fy: -130, zoom: 1.55, count: 10, area: { x0: -140, x1: 130, y0: -250, y1: 0,   rMin: 22, rMax: 28 } },
+      { id: 'top',   name: '城堡塔顶', fx: 0,   fy: -110, zoom: 1.55, count: 10, area: { x0: -125, x1: 122, y0: -218, y1: 60,  rMin: 22, rMax: 28 } },
+      { id: 'back',  name: '驾驶舱尾', fx: 10,  fy: -130, zoom: 1.55, count: 10, area: { x0: -100, x1: 130, y0: -240, y1: 30,  rMin: 22, rMax: 28 } }
     ]
   };
 

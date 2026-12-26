@@ -39,9 +39,9 @@
       img.src = url;
     }
     for (var i = 0; i < ids.length; i++) {
-      var im = new Image(); loadTool(im, base + 'assets/tools_ui/' + ids[i] + '.webp?v=m13r5');
+      var im = new Image(); loadTool(im, base + 'assets/tools_ui/' + ids[i] + '.webp?v=m13r6');
       TOOL_ICONS[ids[i]] = im;
-      var ib = new Image(); loadTool(ib, base + 'assets/tools_ui/' + ids[i] + '_big.webp?v=m13r5');
+      var ib = new Image(); loadTool(ib, base + 'assets/tools_ui/' + ids[i] + '_big.webp?v=m13r6');
       TOOL_BIG[ids[i]] = ib;
     }
   })();
@@ -151,6 +151,10 @@
     stagePhase: 'work', // intro | work | stageDone | toNext | finale
     stageT: 0,
     statAcc: 0,
+    // ===== M13r6：第 6 章终局订单「巨无霸」（3 阶段 BOSS） =====
+    bossActive: false, // 正在洗巨无霸（不写入存档；刷新后回到订单邀请）
+    bossDone: false,   // 巨无霸订单已完成（通关 → 自由模式；写入存档）
+    ending: false,     // 通关结局卡展示中
   };
 
   function store() { return CFG.stores[G.shop]; }
@@ -164,7 +168,7 @@
         chapter: G.chapter, chapterBase: G.chapterBase, chapterDone: G.chapterDone,
         shop: G.shop, lv: G.lv, xp: G.xp, sp: G.sp, skills: G.skills, stars: G.stars,
         tool: G.tool, toolsOwned: G.toolsOwned,
-        vehCounts: G.vehCounts, t: Date.now()
+        vehCounts: G.vehCounts, bossDone: G.bossDone, t: Date.now()
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(d));
       return true;
@@ -182,6 +186,9 @@
       if (typeof d.chapter === 'number') G.chapter = Math.max(0, Math.min(CFG.chapters.length - 1, Math.floor(d.chapter)));
       if (typeof d.chapterBase === 'number' && isFinite(d.chapterBase)) G.chapterBase = Math.max(0, d.chapterBase);
       G.chapterDone = !!d.chapterDone;
+      G.bossDone = !!d.bossDone;
+      // 第 6 章：已达标但巨无霸订单还没完成 → 恢复「订单邀请」横幅（中途退出/刷新后还能再接单）
+      if (G.chapter === CFG.chapters.length - 1 && !G.bossDone && G.cum >= chapterTarget()) G.chapterDone = true;
       if (typeof d.shop === 'number') G.shop = Math.max(0, Math.min(CFG.stores.length - 1, Math.floor(d.shop)));
       if (d.L) for (var k in G.L) if (G.L.hasOwnProperty(k) && typeof d.L[k] === 'number' && isFinite(d.L[k])) G.L[k] = Math.max(0, Math.floor(d.L[k]));
       if (typeof d.lv === 'number' && isFinite(d.lv)) G.lv = Math.max(1, Math.floor(d.lv));
@@ -210,6 +217,7 @@
     G.money = 0; G.cum = 0; G.carsWashed = 0;
     for (var k in G.L) if (G.L.hasOwnProperty(k)) G.L[k] = 0;
     G.chapter = 0; G.chapterBase = 0; G.chapterDone = false; G.bannerT = 0; G.openBannerT = 0; G.page = 0; G.shop = 0;
+    G.bossDone = false; G.bossActive = false; G.ending = false;
     G.lv = 1; G.xp = 0; G.sp = 0; G.stars = 0; G.vehCounts = {}; G.rebirthModal = false;
     G.tool = 'smallGun'; G.toolsOwned = { smallGun: true };
     for (var skr in G.skills) if (G.skills.hasOwnProperty(skr)) G.skills[skr] = 0;
@@ -401,7 +409,7 @@
     for (var i = 0; i < CFG.vehicles.length; i++) if (CFG.vehicles[i].id === veh.id) return i + 1;
     return 1;
   }
-  function xpGainFor(veh) { return Math.max(1, Math.round(vehNo(veh) * (1 + 0.15 * skillLv('regulars')))); }
+  function xpGainFor(veh) { return Math.max(1, Math.round((veh.xp || vehNo(veh)) * (1 + 0.15 * skillLv('regulars')))); }
   function addXp(n) {
     G.xp += n;
     var leveled = 0;
@@ -529,17 +537,37 @@
   }
 
   function spawnCar() {
-    var veh = null;
-    if (window.WASH_FORCE_VEH) {
+    var veh = null, isBossCar = false;
+    if (G.bossActive && !G.bossDone) { veh = vehicleById('boss'); isBossCar = true; }
+    else if (window.WASH_FORCE_VEH) {
       var ids = curChapter().vehicles, list = [];
       for (var n = 0; n < ids.length; n++) list.push(vehicleById(ids[n]));
       for (var f = 0; f < list.length; f++) if (list[f].id === window.WASH_FORCE_VEH) veh = list[f];
       if (!veh) veh = vehicleById(window.WASH_FORCE_VEH);   // 截图/自检用：允许强指定非本章车型
+      isBossCar = !!(veh && veh.id === 'boss');
     }
     if (!veh && G.nextVehId) veh = vehicleById(G.nextVehId);   // 用收工时提前挑好并预载的那辆
     G.nextVehId = null;
     if (!veh) veh = chooseNextVeh();
     if (WASH.KICK) WASH.KICK(veh.id);   // 按需下载：只加载即将出场这辆车的贴图（q34 + 四段机位，WebP 约 200KB）
+    // ---- 第 6 章终局 BOSS「巨无霸」：不享受贵客加成、自动设备无效；每阶段泥层由 buildBossPhaseStages 生成 ----
+    if (isBossCar) {
+      var bb = CFG.bigBoss || { phases: 3 };
+      G.car = {
+        veh: veh, boss: true, phase: 0, phases: bb.phases || 3, stages: [],
+        x: CFG.CAR_X + 660, y: CFG.FLOOR_Y,
+        clean: 0, settled: false, perfect: false,
+        gain: 0, bonus: 0, vip: false,
+        dirtReady: false, dirtWait: 0, q34Dirt: null
+      };
+      buildBossPhaseStages(G.car);
+      SFX.vip();
+      G.pops.push({ x: scW() / 2, y: 300, vy: -38, life: 1.8, max: 1.8, tag: true, text: '★ 终局订单 · 巨无霸登场！', size: 42, color: '#ffbe2e' });
+      G.state = 'enter'; G.stateT = 0;
+      G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
+      G.camStage = -1; G.camAnim = null; G.cam = fullView();
+      return;
+    }
     // 每 6 辆车来一位「贵客包场」（收益 ×3，金泥块概率也翻倍），用来给节奏加一点惊喜
     var isVip = (G.carsWashed + 1) % 6 === 0;
     var goldChance = isVip ? 0.28 : 0.12;   // 每个部位出现金泥块的概率（4 个部位 → 平均约 0.5 块 / 贵客约 1.1 块）
@@ -568,6 +596,20 @@
     G.camStage = -1; G.camAnim = null; G.cam = fullView();
   }
 
+  // 巨无霸：生成某一阶段的 4 段泥块（每段 10 块 × 4 段 = 40 块）；进入下一阶段时重新调用即可刷新整台泥层
+  function buildBossPhaseStages(car) {
+    var defs = WASH.STAGES[car.veh.id];
+    var goldChance = (CFG.bigBoss && CFG.bigBoss.goldChance) || 0.10;
+    var stages = [];
+    for (var i = 0; i < defs.length; i++) {
+      var def = defs[i];
+      var blocks = WASH.makeBlocks(def.area, def.count, goldChance);
+      stages.push({ def: def, name: def.name, blocks: blocks, mud: null, stat: null, left: 0, dirty0: 0, clean: 0, done: false, wiped: false, autoPos: 0, autoAcc: 0 });
+    }
+    car.stages = stages;
+    car.dirtReady = false; car.dirtWait = 0;
+  }
+
   // 污渍贴图就绪后：为四个部位创建可擦除 canvas、初始化统计；全部就绪标记 car.dirtReady
   function ensureCarDirt(car, force) {
     if (!car || car.dirtReady) return true;
@@ -580,12 +622,15 @@
       if (st.mud) continue;
       st.mud = force ? WASH.createBlankDirt(id, keys[i]) : WASH.createDirt(id, keys[i]);
       if (!st.mud) return false;
+      // 巨无霸：泥层先加浓（深色木铜车身更醒目），第 2/3 阶段再把泥层镜像 / 翻转，像新糊上去的一层泥（区域蒙版 + 轮廓蒙版随后照常对齐）
+      if (!force && car.boss) { WASH.boostDirt(st.mud, 2); if (car.phase > 0) WASH.flipDirt(st.mud, car.phase); }
       if (!force) { WASH.maskStageDirt(st.mud, i, id); WASH.spreadBlocksOnDirt(st.mud, st.blocks); }
       WASH.paintGoldDirt(st.mud, st.blocks);
       initStageStats(st);
     }
     if (!car.q34Dirt) {
       car.q34Dirt = force ? WASH.createBlankDirt(id, 'q34') : WASH.createDirt(id, 'q34');
+      if (!force && car.boss && car.q34Dirt) WASH.boostDirt(car.q34Dirt, 2);
     }
     car.dirtReady = true;
     updateStats(car);
@@ -639,6 +684,7 @@
   function autoClean(dt) {
     var car = G.car;
     if (!car || car.settled || G.state !== 'wash' || G.stagePhase !== 'work') return;
+    if (car.boss) return;   // 巨无霸：禁用全部自动设备，只能手动擦
     var rate = autoRate();
     if (rate <= 0) return;
     var st = car.stages[G.stage];
@@ -746,6 +792,19 @@
     SFX.stage();
   }
 
+  // 巨无霸：当前阶段 4 段全部洗完 → 刷新整台泥层进入下一阶段（不结算，阶段间连单块收益照常到账）
+  function nextBossPhase(car) {
+    car.phase++;
+    car.clean = 0;
+    buildBossPhaseStages(car);
+    G.stage = 0; G.chipPopT = 0;
+    G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
+    G.pointer.down = false; SFX.spray(false);
+    camTo(0, CFG.CAM_INTRO_T);
+    SFX.chapter();
+    G.pops.push({ x: scW() / 2, y: 300, vy: -34, life: 1.6, max: 1.6, tag: true, text: '巨无霸 · 第 ' + (car.phase + 1) + ' 阶段！', size: 44, color: '#ffd25a' });
+  }
+
   function settle(perfect) {
     var car = G.car;
     if (!car || car.settled) return;
@@ -776,6 +835,12 @@
     });
     SFX.settle(perfect);
     checkChapter();
+    // 巨无霸收工 → 通关：解锁「洗车帝国」结局卡，点「继续自由经营」进入自由模式
+    if (car.boss) {
+      G.bossDone = true; G.bossActive = false; G.ending = true;
+      G.chapterDone = false; G.bannerT = 0;
+      setTimeout(function () { try { SFX.chapter(); } catch (e) {} }, 420);
+    }
     // 等玩家点「下一辆」的空档：提前挑好下一辆并把它的整套贴图下完，点按钮时基本秒出
     G.nextVehId = chooseNextVeh().id;
     if (WASH.KICK) WASH.KICK(G.nextVehId);
@@ -783,6 +848,8 @@
   }
 
   function checkChapter() {
+    // 第 6 章：达标横幅只触发一次——巨无霸订单进行中 / 已通关后不再重复弹
+    if (G.chapter === CFG.chapters.length - 1 && (G.bossActive || G.bossDone)) return;
     if (!G.chapterDone && G.cum >= chapterTarget()) {
       G.chapterDone = true;
       G.bannerT = 0;
@@ -792,6 +859,35 @@
   }
 
   function nextChapterRect() { return { x: scW() / 2 - 150, y: H / 2 + 96, w: 300, h: 66 }; }
+  // 通关结局卡：「继续自由经营 →」按钮
+  function endingBtnRect() { return { x: scW() / 2 - 140, y: 500, w: 280, h: 64 }; }
+
+  // 第 6 章：接过「巨无霸订单」→ 卷帘门落下 → 幕间牌「终局订单 · 巨无霸」→ 巨无霸进场
+  function startBossOrder() {
+    if (G.shutter.active || G.bossActive || G.bossDone) return;
+    if (G.chapter !== CFG.chapters.length - 1 || !G.chapterDone) return;
+    if (G.pointer.down) { G.pointer.down = false; SFX.spray(false); }
+    G.shutter.active = true;
+    G.shutter.phase = 'close';
+    G.shutter.t = 0;
+    G.shutter.kind = 'boss';
+    G.shutter.to = 0;
+    SFX.shutter();
+  }
+
+  function applyBossOrder() {
+    G.bossActive = true;
+    G.chapterDone = false;
+    G.bannerT = 0;
+    G.openBannerT = 0;
+    G.car = null;
+    G.nextVehId = null;
+    G.camStage = -1; G.camAnim = null; G.cam = fullView();
+    G.parts.length = 0; G.pops.length = 0;
+    G.state = 'gap'; G.stateT = 0;
+    if (WASH.KICK) WASH.KICK('boss');   // 提前下载巨无霸的 10 张贴图（q34 + 四段机位 + 5 张污渍）
+    saveGame();
+  }
 
   // 前往下一章：卷帘门落下 → 幕间显示新章标题 → 卷帘门升起 → 新章开场横幅
   function startNextChapter() {
@@ -862,6 +958,7 @@
       if (sh.phase === 'close' && sh.t >= CFG.SHUT_CLOSE) {
         sh.phase = 'hold'; sh.t = 0;
         if (sh.kind === 'chapter') applyNextChapter();
+        else if (sh.kind === 'boss') applyBossOrder();
         else { G.shop = sh.to; saveGame(); }
       } else if (sh.phase === 'hold' && sh.t >= CFG.SHUT_HOLD) {
         sh.phase = 'open'; sh.t = 0;
@@ -888,7 +985,7 @@
           ensureCarDirt(car);
           if (!car.dirtReady) {
             car.dirtWait += dt;
-            if (car.dirtWait > (window.__washBootHold ? 20 : 5)) ensureCarDirt(car, true);
+            if (car.dirtWait > (window.__washBootHold ? 20 : (car.boss ? 12 : 5))) ensureCarDirt(car, true);
           }
         }
         if (G.stagePhase === 'intro' || G.stagePhase === 'toNext') {
@@ -923,7 +1020,10 @@
           }
         } else if (G.stagePhase === 'finale') {
           G.stageT += dt;
-          if (G.stageT >= CFG.CAM_BACK_T + 0.06 && !G.camAnim) settle(true);
+          if (G.stageT >= CFG.CAM_BACK_T + 0.06 && !G.camAnim) {
+            if (car.boss && car.phase < car.phases - 1) nextBossPhase(car);
+            else settle(true);
+          }
         }
       } else if (G.state === 'settled') {
         G.stateT += dt;
@@ -1637,12 +1737,20 @@
     ctx.font = 'bold 18px ' + FONT;
     ctx.fillText(Math.round(pct * 100) + '%', cr.x + cr.w - 12, cr.y + cr.h / 2 + 1);
 
-    // 进度 ≥85% 时的剩余污渍高亮提示（整车块正下方）
+    // 巨无霸：阶段牌（第几阶段 + 只能手动擦）
+    if (car.boss) {
+      var bphs = car.phases || 3, bph = car.phase || 0;
+      T.aCard(ctx, CAM_AX - 170, 156, 340, 30, 15, '#fff2e0', { ink: '#b8412a', lw: 2, shadow: 2, shadowColor: 'rgba(74,46,26,0.3)', inner: false });
+      ctx.textAlign = 'center'; ctx.fillStyle = '#a2401f'; ctx.font = 'bold 17px ' + FONT;
+      ctx.fillText('巨无霸 · 阶段 ' + (bph + 1) + '/' + bphs + ' · 自动设备无效', CAM_AX, 172);
+    }
+    // 进度 ≥85% 时的剩余污渍高亮提示（整车块正下方；巨无霸时让位给阶段牌）
     var hiHint = !st.done && (st.clean >= 0.85 || (G.stage === car.stages.length - 1 && car.clean >= 0.85));
     if (hiHint && G.stagePhase === 'work') {
-      T.aCard(ctx, CAM_AX - 92, 156, 184, 30, 15, '#fff8ea', { ink: A.b2, lw: 1.8, shadow: 2, shadowColor: 'rgba(74,46,26,0.3)', inner: false });
+      var hy = car.boss ? 190 : 156;
+      T.aCard(ctx, CAM_AX - 92, hy, 184, 30, 15, '#fff8ea', { ink: A.b2, lw: 1.8, shadow: 2, shadowColor: 'rgba(74,46,26,0.3)', inner: false });
       ctx.textAlign = 'center'; ctx.fillStyle = '#c25a2a'; ctx.font = 'bold 17px ' + FONT;
-      ctx.fillText('剩余污渍已高亮', CAM_AX, 172);
+      ctx.fillText('剩余污渍已高亮', CAM_AX, hy + 16);
     }
 
     // 污渍贴图还在下载时给个提示
@@ -1754,6 +1862,16 @@
         ctx.fillText(nc.title, 0, by + 96);
         ctx.fillStyle = A.org; ctx.font = 'bold 20px ' + FONT;
         ctx.fillText(nc.tagline || '', 0, by + 148);
+      } else if (sh.kind === 'boss') {
+        var bb = CFG.bigBoss || { phases: 3, perPhase: 40 };
+        ctx.fillStyle = '#ffefc8'; ctx.font = 'bold 23px ' + FONT;
+        ctx.fillText('终 局 订 单', 0, by + 31);
+        ctx.fillStyle = A.ink; ctx.font = 'bold 50px ' + FONT;
+        ctx.fillText('巨 无 霸', 0, by + 88);
+        ctx.fillStyle = A.org; ctx.font = 'bold 19px ' + FONT;
+        ctx.fillText('蒸汽朋克移动城堡 · ' + (bb.phases || 3) + ' 阶段 × ' + (bb.perPhase || 40) + ' 块', 0, by + 136);
+        ctx.fillStyle = A.ink2; ctx.font = 'bold 16px ' + FONT;
+        ctx.fillText('只能手动擦 · 自动设备无效', 0, by + 166);
       } else {
         var target = CFG.stores[sh.to];
         ctx.fillStyle = '#ffefc8'; ctx.font = 'bold 21px ' + FONT;
@@ -1830,12 +1948,23 @@
     // 章节进度卡
     var ch = curChapter(), target = chapterTarget();
     var pct = Math.max(0, Math.min(1, G.cum / target));
+    var chLabel = '第 ' + ch.no + ' 章 · ' + ch.title + (G.chapterDone ? '（已完成）' : '');
+    var chRight = '¥' + fmtInt(G.cum) + ' / ¥' + fmtInt(target);
+    if (G.bossActive && G.car && G.car.boss) {
+      // 巨无霸订单进行中：进度条 = 3 个阶段的总进度
+      var bph = G.car.phase || 0, btot = G.car.phases || 3;
+      pct = Math.max(0, Math.min(1, (bph + Math.max(0, Math.min(1, G.car.clean))) / btot));
+      chLabel = '巨无霸订单 · 阶段 ' + (bph + 1) + '/' + btot;
+      chRight = '只能手动擦';
+    } else if (G.chapter === CFG.chapters.length - 1 && G.chapterDone && !G.bossDone) {
+      chLabel = '天降订单 · 巨无霸';
+    }
     var cx0 = 534, cw = Math.max(372, W - 954);
     T.aCard(ctx, cx0 - 14, 12, cw + 28, 68, 11, A.cream, { ink: A.b1, lw: 2, shadow: 3, shadowColor: '#35200f', inner: true });
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = A.ink; ctx.font = 'bold 18px ' + FONT;
-    ctx.fillText('第 ' + ch.no + ' 章 · ' + ch.title + (G.chapterDone ? '（已完成）' : ''), cx0, 27, cw - 118);
+    ctx.fillText(chLabel, cx0, 27, cw - 118);
     ctx.textAlign = 'right'; ctx.fillStyle = A.ink3; ctx.font = 'bold ' + (target >= 10000000 ? 12.5 : 13.5) + 'px ' + FONT;
-    ctx.fillText('¥' + fmtInt(G.cum) + ' / ¥' + fmtInt(target), cx0 + cw, 27);
+    ctx.fillText(chRight, cx0 + cw, 27);
     T.aBar(ctx, cx0, 46, cw, 16, pct, { c1: G.chapterDone ? '#5cbf9f' : '#f6a052', c2: G.chapterDone ? '#3a8f73' : '#de6a2e', lw: 1.4 });
 
     // 累计营业额（木底米白字）
@@ -2294,8 +2423,8 @@ function drawPanel() {
   function drawBanners() {
     if (G.shutter.active) return;
 
-    // 结算 / 完美 卡片
-    if (G.state === 'settled' && G.car) {
+    // 结算 / 完美 卡片（巨无霸收工时改为下方的「通关结局卡」）
+    if (G.state === 'settled' && G.car && !G.ending) {
       var car = G.car;
       var p = Math.min(1, G.stateT / 0.18);
       var ease = easeOutBack(p);
@@ -2328,6 +2457,51 @@ function drawPanel() {
       ctx.textBaseline = 'alphabetic';
     }
 
+    // 通关结局卡（巨无霸收工）：通关统计 + 进入自由模式（按钮命中区见 endingBtnRect）
+    if (G.state === 'settled' && G.car && G.car.boss && G.ending) {
+      var ecar = G.car;
+      var ep = Math.min(1, G.stateT / 0.28), eEase = easeOutBack(ep);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, G.stateT / 0.15);
+      ctx.translate(scW() / 2, H / 2 - 6);
+      var es = 0.84 + 0.16 * eEase;
+      ctx.scale(es, es);
+      T.aCard(ctx, -310, -200, 620, 400, 26, T.A.card, { ink: T.A.b2, lw: 3.8, shadow: 5, shadowColor: 'rgba(53,32,18,0.45)', inner: true });
+      ctx.save(); T.rr(ctx, -302, -192, 604, 78, 18); ctx.clip(); T.aWood(ctx, -310, -200, 620, 100); ctx.restore();
+      T.star(ctx, -262, -150, 15, T.A.gold);
+      T.star(ctx, 262, -150, 15, T.A.gold);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 42px ' + FONT;
+      ctx.fillText('★ 恭 喜 通 关 ★', 0, -150);
+      ctx.fillStyle = T.A.org; ctx.font = 'bold 54px ' + FONT;
+      ctx.fillText('+¥' + fmtAmt(ecar.gain), 0, -68);
+      ctx.fillStyle = T.A.ink; ctx.font = 'bold 25px ' + FONT;
+      ctx.fillText(ecar.perfect ? '巨无霸「移动城堡」完美洗净！' : '巨无霸「移动城堡」洗净收工！', 0, -16);
+      ctx.fillStyle = T.A.ink2; ctx.font = 'bold 20px ' + FONT;
+      ctx.fillText('老王洗车房 → 升级为「洗车帝国」，解锁自由模式', 0, 22);
+      var estats = [['累计营业额', '¥' + fmtInt(G.cum)], ['洗车总数', G.carsWashed + ' 辆'], ['老板等级', 'Lv.' + G.lv + (G.stars > 0 ? ' · ★×' + G.stars : '')]];
+      for (var esi = 0; esi < estats.length; esi++) {
+        var esx = -216 + esi * 148, esy = 46, esw = 136, esh = 58;
+        T.aCard(ctx, esx, esy, esw, esh, 12, '#fff8ea', { ink: T.A.b1, lw: 1.8, shadow: 2, shadowColor: 'rgba(74,46,26,0.28)', inner: false });
+        ctx.fillStyle = T.A.ink3; ctx.font = 'bold 14px ' + FONT;
+        ctx.fillText(estats[esi][0], esx + esw / 2, esy + 18);
+        ctx.fillStyle = T.A.ink; ctx.font = 'bold 19px ' + FONT;
+        ctx.fillText(estats[esi][1], esx + esw / 2, esy + 40, esw - 10);
+      }
+      var ebr = endingBtnRect();
+      var ebx = ebr.x - scW() / 2, eby = ebr.y - (H / 2 - 6), ebcy = eby + ebr.h / 2;
+      var epulse = 1 + 0.03 * Math.sin(G.time * 6);
+      var ebpr = isPressed(ebr), ebyo = ebpr ? 2.5 : 0;
+      ctx.save();
+      ctx.translate(0, ebcy); ctx.scale(epulse, epulse); ctx.translate(0, -ebcy);
+      T.aBtn(ctx, ebx, eby + ebyo, ebr.w, ebr.h, 18, 'gold', { lw: 2.4, shadow: ebpr ? 0.6 : 3 });
+      ctx.fillStyle = '#3a1e0a'; ctx.font = 'bold 27px ' + FONT;
+      ctx.fillText('继续自由经营  →', 0, ebcy + 1 + ebyo);
+      ctx.restore();
+      ctx.restore();
+      ctx.textBaseline = 'alphabetic';
+    }
+
     // 贵客包场提示牌（本车收益 ×3）
     if (G.car && G.car.vip && !G.car.settled && (G.state === 'wash' || G.state === 'enter' || G.state === 'leave') && !G.chapterDone) {
       var pulseV = 1 + 0.02 * Math.sin(G.time * 5);
@@ -2343,7 +2517,7 @@ function drawPanel() {
     }
 
     // 新手提示（第一辆车、还没开始擦）
-    if (!G.chapterDone && G.carsWashed === 0 && G.state === 'wash' && G.car && G.car.clean < 0.02 && G.stagePhase === 'work') {
+    if (!G.chapterDone && G.carsWashed === 0 && G.state === 'wash' && G.car && !G.car.boss && G.car.clean < 0.02 && G.stagePhase === 'work') {
       T.aCard(ctx, scW() / 2 - 190, 154, 380, 44, 16, T.A.card, { ink: T.A.b2, lw: 2, shadow: 2, shadowColor: 'rgba(74,46,26,0.32)', inner: false });
       ctx.fillStyle = T.A.ink; ctx.font = 'bold 20px ' + FONT;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -2365,10 +2539,11 @@ function drawPanel() {
       T.star(ctx, -232, -62, 16, T.A.gold);
       T.star(ctx, 232, -62, 16, T.A.gold);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      var isBossCh = !!ch.boss && !hasNext && !G.bossDone;
       ctx.fillStyle = T.A.org; ctx.font = 'bold 38px ' + FONT;
-      ctx.fillText('第 ' + ch.no + ' 章 · ' + ch.title + ' 完成！', 0, -46);
+      ctx.fillText(isBossCh ? '天降订单 · 巨无霸' : ('第 ' + ch.no + ' 章 · ' + ch.title + ' 完成！'), 0, -46);
       ctx.fillStyle = T.A.ink; ctx.font = 'bold 25px ' + FONT;
-      ctx.fillText('累计营业额突破 ¥' + fmtInt(chapterTarget()), 0, 4);
+      ctx.fillText(isBossCh ? ('累计营业额突破 ¥' + fmtInt(chapterTarget()) + '，大订单上门！') : ('累计营业额突破 ¥' + fmtInt(chapterTarget())), 0, 4);
       if (hasNext) {
         var nc = CFG.chapters[G.chapter + 1];
         ctx.fillStyle = T.A.ink2; ctx.font = 'bold 21px ' + FONT;
@@ -2384,6 +2559,22 @@ function drawPanel() {
         ctx.fillStyle = '#3a1e0a'; ctx.font = 'bold 27px ' + FONT;
         ctx.fillText('前往第 ' + nc.no + ' 章  →', 0, bcy + 1 + byo);
         ctx.restore();
+      } else if (isBossCh) {
+        ctx.fillStyle = T.A.ink2; ctx.font = 'bold 21px ' + FONT;
+        ctx.fillText('一台 ' + ((CFG.bigBoss && CFG.bigBoss.phases) || 3) + ' 阶段的「移动城堡」开到了门口，钱多活也重', 0, 44, 500);
+        ctx.fillStyle = T.A.ink2; ctx.font = 'bold 19px ' + FONT;
+        ctx.fillText('每阶段 ' + ((CFG.bigBoss && CFG.bigBoss.perPhase) || 40) + ' 块泥 · 只能手动擦 · 自动设备无效', 0, 74);
+        // 接下巨无霸订单按钮（脉冲 + 按压下沉）
+        var bcr2 = nextChapterRect();
+        var bx2 = bcr2.x - scW() / 2, by2 = bcr2.y - H / 2, bcy2 = by2 + bcr2.h / 2;
+        var pulse2 = 1 + 0.03 * Math.sin(t * 6);
+        var bcpr2 = isPressed(bcr2), byo2 = bcpr2 ? 2.5 : 0;
+        ctx.save();
+        ctx.translate(0, bcy2); ctx.scale(pulse2, pulse2); ctx.translate(0, -bcy2);
+        T.aBtn(ctx, bx2, by2 + byo2, bcr2.w, bcr2.h, 18, 'gold', { lw: 2.4, shadow: bcpr2 ? 0.6 : 3 });
+        ctx.fillStyle = '#3a1e0a'; ctx.font = 'bold 27px ' + FONT;
+        ctx.fillText('接下巨无霸订单  →', 0, bcy2 + 1 + byo2);
+        ctx.restore();
       } else {
         ctx.fillStyle = T.A.ink2; ctx.font = 'bold 22px ' + FONT;
         ctx.fillText('全部章节已通关！自由经营中，继续刷钱吧', 0, 56);
@@ -2392,8 +2583,8 @@ function drawPanel() {
       ctx.textBaseline = 'alphabetic';
     }
 
-    // 收工后手动「下一辆」按钮（章节完成横幅显示时由横幅的「前往第 N 章」按钮接管）
-    if (G.state === 'settled' && G.car && !(G.chapterDone && G.bannerT <= 0 && G.chapter < CFG.chapters.length - 1)) {
+    // 收工后手动「下一辆」按钮（章节完成横幅显示时由横幅的「前往第 N 章」按钮接管；通关结局卡与巨无霸接单横幅时也不显示）
+    if (G.state === 'settled' && G.car && !G.ending && !(G.chapterDone && G.bannerT <= 0 && (G.chapter < CFG.chapters.length - 1 || (curChapter().boss && !G.bossDone)))) {
       var nr = nextCarRect();
       var np = 1 + 0.03 * Math.sin(G.time * 6);
       var npr = isPressed(nr), nyo = npr ? 2.5 : 0;
@@ -2528,9 +2719,18 @@ function drawPanel() {
     if (G.chapterDone && G.bannerT <= 0 && G.chapter < CFG.chapters.length - 1) {
       if (pointIn(p, nextChapterRect())) { startNextChapter(); return; }
     }
+    // 第 6 章：巨无霸订单邀请横幅 → 点「接下巨无霸订单」
+    if (G.chapter === CFG.chapters.length - 1 && G.chapterDone && G.bannerT <= 0 && !G.bossDone && !G.bossActive) {
+      if (pointIn(p, nextChapterRect())) { startBossOrder(); return; }
+    }
+    // 通关结局卡：只响应「继续自由经营 →」，进入自由模式
+    if (G.state === 'settled' && G.car && G.ending) {
+      if (pointIn(p, endingBtnRect())) { G.ending = false; G.state = 'leave'; G.stateT = 0; SFX.coin(); }
+      return;
+    }
 
     // 收工后：点「下一辆」才送走当前车，叫下一辆
-    if (G.state === 'settled' && G.car && !(G.chapterDone && G.bannerT <= 0 && G.chapter < CFG.chapters.length - 1)) {
+    if (G.state === 'settled' && G.car && !(G.chapterDone && G.bannerT <= 0 && (G.chapter < CFG.chapters.length - 1 || (curChapter().boss && !G.bossDone)))) {
       if (pointIn(p, nextCarRect())) { G.state = 'leave'; G.stateT = 0; SFX.coin(); return; }
     }
 
@@ -2673,6 +2873,7 @@ function drawPanel() {
     G.money = 0; G.cum = 0; G.carsWashed = 0;
     for (var k in G.L) if (G.L.hasOwnProperty(k)) G.L[k] = 0;
     G.chapter = 0; G.chapterBase = 0; G.chapterDone = false; G.bannerT = 0; G.openBannerT = 0; G.page = 0;
+    G.bossDone = false; G.bossActive = false; G.ending = false;
     G.tool = 'smallGun'; G.toolsOwned = { smallGun: true };
     G.car = null; G.nextVehId = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
     G.camStage = -1; G.camAnim = null; G.cam = fullView(); G.parts.length = 0; G.pops.length = 0; G.resetArm = 0;
@@ -2704,6 +2905,8 @@ function drawPanel() {
     switchStore: switchStore, switchBtnRect: switchBtnRect, settleButtonRect: settleButtonRect, nextCarRect: nextCarRect,
     toWorld: toWorld, toScreen: toScreen, updateStats: updateStats,
     startNextChapter: startNextChapter, checkChapter: checkChapter, nextChapterRect: nextChapterRect,
+    startBossOrder: startBossOrder, applyBossOrder: applyBossOrder, nextBossPhase: nextBossPhase, buildBossPhaseStages: buildBossPhaseStages,
+    endingBtnRect: endingBtnRect,
     panelTabs: panelTabs, curTab: curTab, tabRect: tabRect, cardRect: cardRect,
     panelX: panelX, panelW: panelW, scW: scW, togglePanel: togglePanel,
     edgeToggleRect: edgeToggleRect, miniTabRect: miniTabRect, panelCollapseRect: panelCollapseRect,

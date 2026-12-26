@@ -50,8 +50,16 @@ WASH.CFG = {
       no: 5, title: '上天下海', abs: 3900000, target: 3180000, tagline: '私人飞机和豪华游艇开进洗车房，隧道洗车机上线',
       vehicles: ['plane', 'yacht'],
       upgrades: ['tunnel']
+    },
+    {
+      no: 6, title: '巨无霸', abs: 9800000, target: 5900000, tagline: '天降订单：洗一台移动城堡', boss: true,
+      vehicles: ['rocket'],
+      upgrades: []
     }
   ],
+
+  // 第 6 章终局 BOSS「巨无霸」（蒸汽朋克移动城堡）：达标后出现订单，3 阶段 × 40 块（每阶段 4 段特写 × 10 块），只能手动擦
+  bigBoss: { id: 'boss', phases: 3, perPhase: 40, goldChance: 0.10 },
 
   // 全部车型（B 基础小费，m 泥块数；chapter 为首次登场章节）
   vehicles: [
@@ -69,7 +77,9 @@ WASH.CFG = {
     { id: 'rv',       name: '房车',         B: 2000, m: 12, ch: 4 },
     { id: 'firetruck',name: '消防车',       B: 4000, m: 12, ch: 4 },
     { id: 'plane',    name: '私人飞机',     B: 6000, m: 12, ch: 5 },
-    { id: 'yacht',    name: '豪华游艇',     B: 10000, m: 13, ch: 5 }
+    { id: 'yacht',    name: '豪华游艇',     B: 10000, m: 13, ch: 5 },
+    { id: 'rocket',   name: '火箭',         B: 14000, m: 16, ch: 6 },
+    { id: 'boss',     name: '巨无霸',       B: 240000, m: 120, ch: 6, xp: 30 }
   ],
 
   // 全部升级：成本 = base × 2^等级（第 3 章新增 3 项；传送带满级 23 级）
