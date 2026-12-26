@@ -1,20 +1,27 @@
-/* 洗车模拟器 · 老王洗车房 3D 背景（3200×1280 宽幅底图 + 独立吊灯层 + 前景微动效）
+/* 洗车模拟器 · 老王洗车房 3D 背景（双底板：近景 3200×1280 宽幅底图 + 高顶 3200×2218 大厅底图，各带独立吊灯层）
  * 用法：main.js 在 G.shop===0 且 WASH.GW.ready() 时调用
- *   WASH.GW.drawBack(ctx, time)  —— 在世界层、画车之前调用：底图 + 水洼反光 + 光锥尘埃
- *   WASH.GW.drawLamp(ctx, time)  —— 画车之后调用：吊灯层（绕顶部吊点微晃）+ 灯泡呼吸光晕
- * 底图按固定世界矩形绘制（与 CFG 全景相机对齐）：车底世界点 (CAR_X, FLOOR_Y) 恒落在底图 v=0.8
+ *   WASH.GW.setView(x0, y0, w, h) —— 每帧传入当前镜头可见世界矩形；超出近景底板才切高顶版（大车自动拉远 / 特写时）
+ *   WASH.GW.drawBack(ctx, time)   —— 在世界层、画车之前调用：底图 + 水洼反光 + 光锥尘埃
+ *   WASH.GW.drawLamp(ctx, time)   —— 画车之后调用：吊灯层（绕顶部吊点微晃）+ 灯泡呼吸光晕
+ * 底图按固定世界矩形绘制（与 CFG 全景相机对齐）：车底世界点 (CAR_X, FLOOR_Y) 恒落在底板 v=0.8
+ * 两块底板世界宽同为 1875（x 不变），高顶版向上多出 550 世界px（更高吊顶 / 高窗 / 木桁架）
  */
 window.WASH = window.WASH || {};
 (function (W) {
   var CFG = W.CFG;
-  // 世界矩形：宽 = 750 × 2.5 = 1875，高 750；顶部 = FLOOR_Y - CY_FULL（展开 16:9 时正好铺满屏幕）
+  // 近景世界矩形：宽 = 750 × 2.5 = 1875，高 750；顶部 = FLOOR_Y - CY_FULL（展开 16:9 时正好铺满屏幕）
   var PW = 750 * (3200 / 1280), PH = 750;
   var PX = CFG.CAR_X - PW / 2;
   var PY = CFG.FLOOR_Y - CFG.CY_FULL;
   var VER = 'm11r1';
+  // 高顶版世界矩形（M13r7）：同宽 1875，高 1300，锚点仍在 (0.5, 0.8)
+  var PH_T = 1300;
+  var PY_T = CFG.FLOOR_Y - 0.8 * PH_T;
+  var VER_T = 'm13r7';
   var base = '';
   (function () { var sc = document.currentScript; if (sc && sc.src) base = sc.src.replace(/src\/garage_wang\.js(\?.*)?$/, ''); })();
 
+  /* ---------- 近景底板（旧板，开屏即用） ---------- */
   var meta = null, bg = null, lamp = null, bgOk = false, lampOk = false;
   var im = new Image(); im.decoding = 'async';
   im.onload = function () { bgOk = im.naturalWidth > 0; };
@@ -33,10 +40,47 @@ window.WASH = window.WASH || {};
   };
   try { xhr.send(); } catch (e) {}
 
+  /* ---------- 高顶底板（按需/后台加载，不阻塞开屏） ---------- */
+  var metaT = null, bgT = null, lampT = null, bgTOk = false, lampTOk = false, tallAsked = false;
+  function loadTall() {
+    if (tallAsked) return;
+    tallAsked = true;
+    var i = new Image(); i.decoding = 'async';
+    i.onload = function () { bgTOk = i.naturalWidth > 0; };
+    i.src = base + 'assets/garage/wang/bg_tall.webp?v=' + VER_T;
+    bgT = i;
+    var l = new Image(); l.decoding = 'async';
+    l.onload = function () { lampTOk = l.naturalWidth > 0; };
+    l.src = base + 'assets/garage/wang/lamp_tall.webp?v=' + VER_T;
+    lampT = l;
+    var x = new XMLHttpRequest();
+    x.open('GET', base + 'assets/garage/wang/meta_tall.json?v=' + VER_T, true);
+    x.onload = function () {
+      if (x.status >= 200 && x.status < 300) {
+        try { metaT = JSON.parse(x.responseText); } catch (e) { metaT = null; }
+      }
+    };
+    try { x.send(); } catch (e) {}
+  }
+  setTimeout(loadTall, 1200);   // 开屏稳定后后台预取
+
   function ready() { return !!(meta && bgOk); }
   function allReady() { return !!(meta && bgOk && lampOk); }   // 开屏等待用：底图 + 吊灯 + meta 全齐
-  function uvx(u) { return PX + u * PW; }
-  function uvy(v) { return PY + v * PH; }
+  function tallReady() { return !!(metaT && bgTOk); }
+
+  /* ---------- 底板选择：镜头可见世界矩形是否超出近景底板 ---------- */
+  var needTall = false, activeTall = false, tallMixT = -99, hasView = false;
+  function setView(x0, y0, w, h) {
+    hasView = true;
+    needTall = (x0 < PX - 0.5 || x0 + w > PX + PW + 0.5 || y0 < PY - 0.5 || y0 + h > PY + PH + 0.5);
+    if (needTall) loadTall();
+  }
+  function activePlate() {
+    if (activeTall && metaT && bgTOk) return { x: PX, y: PY_T, w: PW, h: PH_T, meta: metaT, tall: true };
+    return { x: PX, y: PY, w: PW, h: PH, meta: meta, tall: false };
+  }
+  function uvx(p, u) { return p.x + u * p.w; }
+  function uvy(p, v) { return p.y + v * p.h; }
 
   // 确定性伪随机（尘埃粒子用）
   function seed(i, k) {
@@ -45,14 +89,14 @@ window.WASH = window.WASH || {};
   }
 
   /* ---------- 水洼反光：缓慢游移的柔光斑 ---------- */
-  function drawPuddles(ctx, t) {
-    var pd = meta.puddles_uv;
+  function drawPuddles(ctx, t, p) {
+    var pd = p.meta && p.meta.puddles_uv;
     if (!pd) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (var i = 0; i < pd.length; i++) {
-      var p = pd[i];
-      var cx = uvx(p.u), cy = uvy(p.v), rx = p.ru * PW, ry = p.rv * PH;
+      var q = pd[i];
+      var cx = uvx(p, q.u), cy = uvy(p, q.v), rx = q.ru * p.w, ry = q.rv * p.h;
       if (rx < 2 || ry < 1) continue;
       var dr = Math.sin(t * 0.55 + i * 2.1) * rx * 0.34;
       var a = 0.10 + 0.06 * Math.sin(t * 1.05 + i * 1.7);
@@ -72,16 +116,17 @@ window.WASH = window.WASH || {};
   }
 
   /* ---------- 光锥里的浮尘：极慢飘落 + 微闪 ---------- */
-  function drawDust(ctx, t) {
-    var bx = uvx(meta.bulb_uv[0]), by = uvy(meta.bulb_uv[1]);
-    var fy = uvy(meta.lamp_floor_uv[1]);
+  function drawDust(ctx, t, p) {
+    if (!p.meta || !p.meta.bulb_uv) return;
+    var bx = uvx(p, p.meta.bulb_uv[0]), by = uvy(p, p.meta.bulb_uv[1]);
+    var fy = uvy(p, p.meta.lamp_floor_uv[1]);
     var N = 26;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (var i = 0; i < N; i++) {
       var sp = 0.010 + 0.016 * seed(i, 1.3);
       var ph = (t * sp + seed(i, 4.7)) % 1;
-      var half = 0.014 * PW + ph * 0.060 * PW;
+      var half = 0.014 * p.w + ph * 0.060 * p.w;
       var x = bx + (seed(i, 2.9) * 2 - 1) * half + Math.sin(t * 0.33 + i * 1.7) * 7;
       var y = by + ph * (fy - by);
       var a = Math.pow(Math.sin(Math.PI * Math.min(1, ph * 1.05)), 0.8) * (0.16 + 0.14 * Math.sin(t * 1.2 + i * 2.3));
@@ -94,38 +139,70 @@ window.WASH = window.WASH || {};
   }
 
   // 底图边缘 1px 向外拉伸（边缘钳制）：车进场/离场镜头跟着车横移时，底图外不会露黑边
-  function drawPlate(ctx) {
-    var nw = bg.naturalWidth, nh = bg.naturalHeight, ext = 1600;
-    ctx.drawImage(bg, 0, 0, 1, nh, PX - ext, PY, ext + 1, PH);
-    ctx.drawImage(bg, nw - 1, 0, 1, nh, PX + PW - 1, PY, ext + 1, PH);
-    ctx.drawImage(bg, 0, 0, nw, 1, PX, PY - ext, PW, ext + 1);
-    ctx.drawImage(bg, 0, nh - 1, nw, 1, PX, PY + PH - 1, PW, ext + 1);
-    ctx.drawImage(bg, PX, PY, PW, PH);
+  function drawPlate(ctx, img, x, y, w, h) {
+    var nw = img.naturalWidth, nh = img.naturalHeight, ext = 1600;
+    ctx.drawImage(img, 0, 0, 1, nh, x - ext, y, ext + 1, h);
+    ctx.drawImage(img, nw - 1, 0, 1, nh, x + w - 1, y, ext + 1, h);
+    ctx.drawImage(img, 0, 0, nw, 1, x, y - ext, w, ext + 1);
+    ctx.drawImage(img, 0, nh - 1, nw, 1, x, y + h - 1, w, ext + 1);
+    ctx.drawImage(img, x, y, w, h);
   }
 
   function drawBack(ctx, t) {
-    drawPlate(ctx);
-    drawPuddles(ctx, t);
-    drawDust(ctx, t);
+    // 高顶板就绪且当前视野超出近景底板 → 切高顶板（0.16s 淡入，避免镜头拉远途中硬跳）
+    var wantTall = hasView && needTall && !!(metaT && bgTOk);
+    if (wantTall !== activeTall) {
+      if (wantTall) tallMixT = t;
+      activeTall = wantTall;
+    }
+    if (activeTall) {
+      var a = Math.min(1, Math.max(0, (t - tallMixT) / 0.16));
+      if (a < 1) {
+        drawPlate(ctx, bg, PX, PY, PW, PH);
+        var pn = { x: PX, y: PY, w: PW, h: PH, meta: meta };
+        drawPuddles(ctx, t, pn); drawDust(ctx, t, pn);
+      }
+      ctx.save();
+      ctx.globalAlpha = a;
+      drawPlate(ctx, bgT, PX, PY_T, PW, PH_T);
+      ctx.restore();
+      if (a >= 1) {
+        var pt = { x: PX, y: PY_T, w: PW, h: PH_T, meta: metaT };
+        drawPuddles(ctx, t, pt); drawDust(ctx, t, pt);
+      }
+      api.rect = { x: PX, y: PY_T, w: PW, h: PH_T };
+    } else {
+      drawPlate(ctx, bg, PX, PY, PW, PH);
+      var p2 = { x: PX, y: PY, w: PW, h: PH, meta: meta };
+      drawPuddles(ctx, t, p2);
+      drawDust(ctx, t, p2);
+      api.rect = { x: PX, y: PY, w: PW, h: PH };
+    }
   }
 
   /* ---------- 吊灯层：绕顶部吊点做轻微摆动 + 灯泡呼吸光晕 ---------- */
   function drawLamp(ctx, t) {
-    var bx = uvx(meta.bulb_uv[0]), by = uvy(meta.bulb_uv[1]);
+    var p = activePlate();
+    var m = p.meta;
+    if (!m || !m.bulb_uv) return;
+    var bx = uvx(p, m.bulb_uv[0]), by = uvy(p, m.bulb_uv[1]);
     // 摆动：两个低频正弦叠加，最大约 ±1.3°
     var ang = Math.sin(t * 0.85) * 0.0155 + Math.sin(t * 1.63 + 0.7) * 0.0055;
-    if (lampOk && meta.lamp_rect) {
-      var r = meta.lamp_rect;
-      var lx0 = uvx(r.x), ly0 = uvy(r.y), lw = r.w * PW, lh = r.h * PH;
-      var pvx = uvx(meta.lamp_top_uv[0]), pvy = PY;
+    var lOk = p.tall ? lampTOk : lampOk, lImg = p.tall ? lampT : lamp;
+    if (lOk && m.lamp_rect) {
+      var r = m.lamp_rect;
+      var lx0 = uvx(p, r.x), ly0 = uvy(p, r.y), lw = r.w * p.w, lh = r.h * p.h;
+      var pvx = uvx(p, m.lamp_top_uv[0]);
+      // 摆动支点取底图顶边（吊杆从画幅上方/屋顶垂下来），整盏灯像真吊灯一样绕顶部轻晃
+      var pvy = p.y;
       ctx.save();
       ctx.translate(pvx, pvy); ctx.rotate(ang); ctx.translate(-pvx, -pvy);
-      ctx.drawImage(lamp, lx0, ly0, lw, lh);
+      ctx.drawImage(lImg, lx0, ly0, lw, lh);
       ctx.restore();
     }
     // 灯泡光晕（呼吸）
     var a = 0.26 + 0.06 * Math.sin(t * 2.1) + 0.03 * Math.sin(t * 5.3);
-    var R = 0.060 * PW;
+    var R = 0.060 * p.w;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     var g = ctx.createRadialGradient(bx, by, 2, bx, by, R);
@@ -137,9 +214,12 @@ window.WASH = window.WASH || {};
     ctx.restore();
   }
 
-  W.GW = {
-    ready: ready, allReady: allReady, drawBack: drawBack, drawLamp: drawLamp,
+  var api = {
+    ready: ready, allReady: allReady, tallReady: tallReady,
+    setView: setView, needTall: loadTall,
+    drawBack: drawBack, drawLamp: drawLamp,
     rect: { x: PX, y: PY, w: PW, h: PH },
-    getMeta: function () { return meta; }
+    getMeta: function () { return activePlate().meta; }
   };
+  W.GW = api;
 })(window.WASH);

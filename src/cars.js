@@ -97,27 +97,29 @@ window.WASH = window.WASH || {};
     return im;
   }
   var CAR3D = {
-    sedanA:   { img: _resBase + 'assets/cars3d/sedanA_q34.png',   iw: 872, ih: 473, px: 1.7117, ax: 427.0, ay: 359.0 },
-    sedanB:   { img: _resBase + 'assets/cars3d/sedanB_q34.png',   iw: 1064, ih: 693, px: 2.014, ax: 521.0, ay: 555.0 },
-    sedanC:   { img: _resBase + 'assets/cars3d/sedanC_q34.png',   iw: 1112, ih: 458, px: 2.1828, ax: 548.0, ay: 314.0 },
-    scooter:  { img: _resBase + 'assets/cars3d/scooter_q34.png',  iw: 474, ih: 365, px: 1.5225, ax: 242.0, ay: 304.0 },
-    tricycle: { img: _resBase + 'assets/cars3d/tricycle_q34.png', iw: 628, ih: 462, px: 1.585, ax: 305.0, ay: 378.0 },
-    van:      { img: _resBase + 'assets/cars3d/van_q34.png',      iw: 1408, ih: 756, px: 2.5, ax: 703.8, ay: 646.4 },
-    suv:      { img: _resBase + 'assets/cars3d/suv_q34.png',      iw: 1419, ih: 759, px: 2.5, ax: 709.5, ay: 649.3 },
-    sport:    { img: _resBase + 'assets/cars3d/sport_q34.png',    iw: 1357, ih: 562, px: 2.5, ax: 678.4, ay: 454.9 },
-    bus:      { img: _resBase + 'assets/cars3d/bus_q34.png',      iw: 1621, ih: 838, px: 2.5, ax: 810.4, ay: 717.4 },
-    truck:    { img: _resBase + 'assets/cars3d/truck_q34.png',    iw: 1651, ih: 808, px: 2.5, ax: 825.4, ay: 684.9 },
-    mixer:    { img: _resBase + 'assets/cars3d/mixer_q34.webp',    iw: 1700, ih: 822, px: 2.5, ax: 849.7, ay: 696.8 },
-    rv:       { img: _resBase + 'assets/cars3d/rv_q34.webp',       iw: 1739, ih: 851, px: 2.5, ax: 869.3, ay: 722.8 },
-    firetruck:{ img: _resBase + 'assets/cars3d/firetruck_q34.webp',iw: 1720, ih: 914, px: 2.5, ax: 859.9, ay: 785.3 },
-    plane:    { img: _resBase + 'assets/cars3d/plane_q34.webp',    iw: 1796, ih: 971, px: 2.5, ax: 896.5, ay: 812.6 },
-    yacht:    { img: _resBase + 'assets/cars3d/yacht_q34.webp',    iw: 1623, ih: 1030, px: 2.5, ax: 783.7, ay: 909.2 },
+    sedanA:   { img: _resBase + 'assets/cars3d/sedanA_q34.png',   iw: 872, ih: 473, px: 1.9891, ax: 427.0, ay: 359.0 },
+    sedanB:   { img: _resBase + 'assets/cars3d/sedanB_q34.png',   iw: 1064, ih: 693, px: 2.0136, ax: 521.0, ay: 555.0 },
+    sedanC:   { img: _resBase + 'assets/cars3d/sedanC_q34.png',   iw: 1112, ih: 458, px: 2.0007, ax: 548.0, ay: 314.0 },
+    scooter:  { img: _resBase + 'assets/cars3d/scooter_q34.png',  iw: 474, ih: 365, px: 1.8441, ax: 242.0, ay: 304.0 },
+    tricycle: { img: _resBase + 'assets/cars3d/tricycle_q34.png', iw: 628, ih: 462, px: 1.895, ax: 305.0, ay: 378.0 },
+    van:      { img: _resBase + 'assets/cars3d/van_q34.png',      iw: 1408, ih: 756, px: 2.5097, ax: 703.8, ay: 646.4 },
+    suv:      { img: _resBase + 'assets/cars3d/suv_q34.png',      iw: 1419, ih: 759, px: 2.4169, ax: 709.5, ay: 649.3 },
+    sport:    { img: _resBase + 'assets/cars3d/sport_q34.png',    iw: 1357, ih: 562, px: 2.3113, ax: 678.4, ay: 454.9 },
+    bus:      { img: _resBase + 'assets/cars3d/bus_q34.png',      iw: 1621, ih: 838, px: 1.4447, ax: 810.4, ay: 717.4 },
+    truck:    { img: _resBase + 'assets/cars3d/truck_q34.png',    iw: 1651, ih: 808, px: 1.7575, ax: 825.4, ay: 684.9 },
+    mixer:    { img: _resBase + 'assets/cars3d/mixer_q34.webp',    iw: 1700, ih: 822, px: 1.6287, ax: 849.7, ay: 696.8 },
+    rv:       { img: _resBase + 'assets/cars3d/rv_q34.webp',       iw: 1739, ih: 851, px: 2.0505, ax: 869.3, ay: 722.8 },
+    firetruck:{ img: _resBase + 'assets/cars3d/firetruck_q34.webp',iw: 1720, ih: 914, px: 1.6077, ax: 859.9, ay: 785.3 },
+    plane:    { img: _resBase + 'assets/cars3d/plane_q34.webp',    iw: 1796, ih: 971, px: 1.449, ax: 896.5, ay: 812.6 },
+    yacht:    { img: _resBase + 'assets/cars3d/yacht_q34.webp',    iw: 1623, ih: 1030, px: 1.5549, ax: 783.7, ay: 909.2 },
     /* ---- 第 6 章：常规车「火箭」+ 终局 BOSS「巨无霸」（3D 预渲染，Blender 蒸汽朋克移动城堡） ---- */
-    rocket:   { img: _resBase + 'assets/cars3d/rocket_q34.webp',  iw: 1085, ih: 867,  px: 1.87, ax: 532.0, ay: 725.0 },
-    boss:     { img: _resBase + 'assets/cars3d/boss_q34.webp',    iw: 939,  ih: 970,  px: 1.83, ax: 465.0, ay: 849.0 }
+    rocket:   { img: _resBase + 'assets/cars3d/rocket_q34.webp',  iw: 1085, ih: 867,  px: 1.9339, ax: 532.0, ay: 725.0 },
+    boss:     { img: _resBase + 'assets/cars3d/boss_q34.webp',    iw: 939,  ih: 970,  px: 1.6357, ax: 465.0, ay: 849.0 }
   };
   W.CAR3D = CAR3D;
   W.SPRITE_S = 1.06;
+  // 真实比例（M13r7）：1m=138.3 世界px 标定；STAGE_SCALE = 真实车长/旧贴图视觉车长，四段特写车身与污渍同乘该系数
+  W.STAGE_SCALE = { sedanA: 0.8605, sedanB: 1.0002, sedanC: 1.091, scooter: 0.8256, tricycle: 0.8364, van: 0.9961, suv: 1.0344, sport: 1.0817, bus: 1.7305, truck: 1.4225, mixer: 1.535, rv: 1.2192, firetruck: 1.555, plane: 1.7253, yacht: 1.6078, rocket: 0.9669, boss: 1.1188 };
   for (var _k in CAR3D) {
     if (!CAR3D.hasOwnProperty(_k)) continue;
     CAR3D[_k].img = _assetUrl(_k, 'q34');
@@ -149,7 +151,7 @@ window.WASH = window.WASH || {};
       var _vurl = _assetUrl(_k2, _vk);
       var _vi = _regLazy(_k2, new Image(), _vurl);
       var _vm = (STAGE_VIEW_META[_k2] && STAGE_VIEW_META[_k2][_vk]) || (WASH.EMBED_META && WASH.EMBED_META[_k2 + '_' + _vk]) || _vf;
-      _views[_vk] = { key: _vk, img: _vurl, image: _vi, iw: _vm.w !== undefined ? _vm.w : _vm.iw, ih: _vm.h !== undefined ? _vm.h : _vm.ih, px: _vm.px || 5, ax: _vm.ax, ay: _vm.ay };
+      _views[_vk] = { key: _vk, img: _vurl, image: _vi, iw: _vm.w !== undefined ? _vm.w : _vm.iw, ih: _vm.h !== undefined ? _vm.h : _vm.ih, px: 5 / ((W.STAGE_SCALE && W.STAGE_SCALE[_k2]) || 1), ax: _vm.ax, ay: _vm.ay };
     }
     CAR3D[_k2].views = _views;
   }
@@ -198,7 +200,7 @@ window.WASH = window.WASH || {};
     c.width = rec.w; c.height = rec.h;
     var x = c.getContext('2d');
     x.drawImage(rec.image, 0, 0, rec.w, rec.h);
-    return { canvas: c, ctx: x, view: viewKey, ax: rec.ax, ay: rec.ay, K: DIRT_K, w: rec.w, h: rec.h, ver: 0 };
+    return { canvas: c, ctx: x, view: viewKey, ax: rec.ax, ay: rec.ay, K: DIRT_K * (viewKey === 'q34' ? 1 : ((W.STAGE_SCALE && W.STAGE_SCALE[id]) || 1)), w: rec.w, h: rec.h, ver: 0 };
   };
   // 贴图加载失败太久时的兜底：空白污渍 canvas（阶段直接算干净，不至于卡死流程）
   W.createBlankDirt = function (id, viewKey) {
@@ -206,7 +208,7 @@ window.WASH = window.WASH || {};
     var rec = dm && dm[viewKey];
     var c = document.createElement('canvas');
     c.width = rec ? rec.w : 825; c.height = rec ? rec.h : 625;
-    return { canvas: c, ctx: c.getContext('2d'), view: viewKey, ax: rec ? rec.ax : 412.5, ay: rec ? rec.ay : 404.55, K: DIRT_K, w: c.width, h: c.height, ver: 0 };
+    return { canvas: c, ctx: c.getContext('2d'), view: viewKey, ax: rec ? rec.ax : 412.5, ay: rec ? rec.ay : 404.55, K: DIRT_K * (viewKey === 'q34' ? 1 : ((W.STAGE_SCALE && W.STAGE_SCALE[id]) || 1)), w: c.width, h: c.height, ver: 0 };
   };
   // 直接按纹理像素擦除（自动清洗扫掠用）
   W.eraseDirtTex = function (mud, tx, ty, rTex, strength) {

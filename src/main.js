@@ -39,9 +39,9 @@
       img.src = url;
     }
     for (var i = 0; i < ids.length; i++) {
-      var im = new Image(); loadTool(im, base + 'assets/tools_ui/' + ids[i] + '.webp?v=m13r6');
+      var im = new Image(); loadTool(im, base + 'assets/tools_ui/' + ids[i] + '.webp?v=m13r7');
       TOOL_ICONS[ids[i]] = im;
-      var ib = new Image(); loadTool(ib, base + 'assets/tools_ui/' + ids[i] + '_big.webp?v=m13r6');
+      var ib = new Image(); loadTool(ib, base + 'assets/tools_ui/' + ids[i] + '_big.webp?v=m13r7');
       TOOL_BIG[ids[i]] = ib;
     }
   })();
@@ -247,26 +247,29 @@
   }
   function zoomMax(stage) { return stage < 0 ? 1.15 : CFG.Z_MAX; }
   function zoomClamp(z, stage) { return Math.max(CFG.Z_MIN, Math.min(zoomMax(stage), z)); }
-  // 当前车该段贴图的世界宽高（用于算「刚好装进场景」的 z 上限，避免大车收起后顶出屏幕）
+  // 当前车该段贴图的世界宽高（用于算「刚好装进场景」的 z 上限，避免大车顶出屏幕；真实比例：特写像素密度 px=5/k）
+  function stageScale(id) { return (WASH.STAGE_SCALE && WASH.STAGE_SCALE[id]) || 1; }
   function viewBox(stage) {
     if (stage < 0 || !G.car) return null;
     var key = WASH.STAGE_VIEW_KEYS[stage];
     var m = WASH.STAGE_VIEW_META && WASH.STAGE_VIEW_META[G.car.veh.id];
     m = m && m[key];
     if (!m || !m.w || !m.h) return null;
-    return { w: m.w / 5 * WASH.SPRITE_S, h: m.h / 5 * WASH.SPRITE_S };
+    var px = 5 / stageScale(G.car.veh.id);
+    return { w: m.w / px * WASH.SPRITE_S, h: m.h / px * WASH.SPRITE_S };
   }
   // 车底锚点距贴图顶部的世界距离（用于「车顶不顶到胶囊行」约束）
   function viewAnchorY(stage) {
     if (!G.car) return 0;
     if (stage < 0) {
       var q = WASH.CAR3D && WASH.CAR3D[G.car.veh.id];
-      return q && q.ay ? q.ay / q.px : 0;
+      return q && q.ay ? q.ay / q.px * WASH.SPRITE_S : 0;
     }
     var key = WASH.STAGE_VIEW_KEYS[stage];
     var m = WASH.STAGE_VIEW_META && WASH.STAGE_VIEW_META[G.car.veh.id];
     m = m && m[key];
-    return m && m.ay ? m.ay / 5 * WASH.SPRITE_S : 0;
+    var px = 5 / stageScale(G.car.veh.id);
+    return m && m.ay ? m.ay / px * WASH.SPRITE_S : 0;
   }
   function camAt(stage) {
     var z = stageZ0(stage);
@@ -274,8 +277,23 @@
     var vb = viewBox(stage);
     if (vb) {
       var zFit = Math.min((cy - 158) / vb.h, (scW() - 40) / vb.w);
-      if (zFit > 0.8 && z > zFit) z = zFit;
+      if (zFit > 0 && z > zFit) z = zFit;
+    } else if (stage < 0 && G.car) {
+      // 全景：真实比例大车超出画幅时自动拉远（宽、高都装进 HUD 下沿与屏幕底边之间），并把车底摆在让它尽量居中偏下的位置
+      var q = WASH.CAR3D && WASH.CAR3D[G.car.veh.id];
+      if (q && q.px) {
+        var qw = q.iw / q.px * WASH.SPRITE_S, qh = q.ay / q.px * WASH.SPRITE_S;
+        var qb = Math.max(0, (q.ih - q.ay) / q.px * WASH.SPRITE_S);
+        var zW = (scW() - 64) / qw, zH = (H - 30 - 164) / (qh + qb);
+        var zF = Math.min(zW, zH);
+        if (zF > 0 && z > zF) {
+          z = zF;
+          cy = Math.max(cy, 164 + qh * z);
+          cy = Math.min(cy, H - 30 - qb * z);
+        }
+      }
     }
+    if (z < CFG.Z_FIT_MIN) z = CFG.Z_FIT_MIN;
     var zBase = z;
     z *= zoomClamp(G.zoomUser || 1, stage);
     // 镜头别太压底：车顶（锚点上方 ayW）至少留在 y=158 以下；车太高时把车整体往下让一点
@@ -575,7 +593,7 @@
     var stages = [];
     for (var i = 0; i < defs.length; i++) {
       var def = defs[i];
-      var blocks = WASH.makeBlocks(def.area, def.count, goldChance);
+      var blocks = scaleBlocks(WASH.makeBlocks(def.area, def.count, goldChance), veh.id);
       // 污渍改为预烘焙贴图（对应部位机位）：贴图下载完后由 ensureCarDirt 创建可擦除 canvas 并初始化统计
       var st = { def: def, name: def.name, blocks: blocks, mud: null, stat: null, left: 0, dirty0: 0, clean: 0, done: false, wiped: false, autoPos: 0, autoAcc: 0 };
       stages.push(st);
@@ -596,6 +614,13 @@
     G.camStage = -1; G.camAnim = null; G.cam = fullView();
   }
 
+  // 真实比例：四段特写的泥块坐标/半径随车身一起乘 k（污渍 canvas 的换算系数 mud.K 也同乘 k，泥块始终贴在车身同一位置）
+  function scaleBlocks(blocks, id) {
+    var k = stageScale(id);
+    if (k === 1) return blocks;
+    for (var i = 0; i < blocks.length; i++) { blocks[i].x *= k; blocks[i].y *= k; blocks[i].r *= k; }
+    return blocks;
+  }
   // 巨无霸：生成某一阶段的 4 段泥块（每段 10 块 × 4 段 = 40 块）；进入下一阶段时重新调用即可刷新整台泥层
   function buildBossPhaseStages(car) {
     var defs = WASH.STAGES[car.veh.id];
@@ -603,7 +628,7 @@
     var stages = [];
     for (var i = 0; i < defs.length; i++) {
       var def = defs[i];
-      var blocks = WASH.makeBlocks(def.area, def.count, goldChance);
+      var blocks = scaleBlocks(WASH.makeBlocks(def.area, def.count, goldChance), car.veh.id);
       stages.push({ def: def, name: def.name, blocks: blocks, mud: null, stat: null, left: 0, dirty0: 0, clean: 0, done: false, wiped: false, autoPos: 0, autoAcc: 0 });
     }
     car.stages = stages;
@@ -1384,7 +1409,8 @@
       if (st && st.mud && !st.wiped && (!G._viewFade || fadeP <= 0.45)) {
         // 污渍贴图按固定取景框（未裁剪的 3300×2500 坐标系）定位，与裁剪后的车身贴图共用同一个车底原点
         var vf = (WASH.STAGE_VIEW_DEF && WASH.STAGE_VIEW_DEF[wantKey]) || showView;
-        var svx = -vf.ax / vf.px * s, svy = -vf.ay / vf.px * s, svw = vf.iw / vf.px * s, svh = vf.ih / vf.px * s;
+        var vpx = showView.px || vf.px;   // 真实比例：特写机位像素密度 px=5/k，车身与污渍共用同一坐标系
+        var svx = -vf.ax / vpx * s, svy = -vf.ay / vpx * s, svw = vf.iw / vpx * s, svh = vf.ih / vpx * s;
         ctx.drawImage(st.mud.canvas, svx, svy, svw, svh);
         // 进度 ≥85%（当前部位，或最后一段时整车 ≥85%）→ 把剩余污渍显示为白色高亮，方便找漏掉的边角
         var hiZone = st.clean >= 0.85 || (G.stage === car.stages.length - 1 && car.clean >= 0.85);
@@ -1452,7 +1478,7 @@
       if (st && G.state === 'wash' && !st.wiped) {
         for (var gi = 0; gi < st.blocks.length; gi++) {
           var gb = st.blocks[gi];
-          if (gb.gold && !gb.paid) T.star(ctx, gb.x, gb.y - 2, 7 + 1.8 * Math.sin(G.time * 7 + gi), '#ffe066');
+          if (gb.gold && !gb.paid) T.star(ctx, gb.x, gb.y - 2 * stageScale(car.veh.id), (7 + 1.8 * Math.sin(G.time * 7 + gi)) * stageScale(car.veh.id), '#ffe066');
         }
       }
     } else if (car.q34Dirt) {
@@ -2646,6 +2672,11 @@ function drawPanel() {
     ctx.translate(CAM_AX, CAM_AY);
     ctx.scale(G.cam.z, G.cam.z);
     ctx.translate(-G.cam.x, -G.cam.y);
+    if (G.shop === 0 && WASH.GW && WASH.GW.ready()) {
+      // 把当前可见世界矩形告诉老王洗车房背景：视野超出近景底板时自动切高顶版（大车拉远 / 特写）
+      var gwz = G.cam.z;
+      if (WASH.GW.setView) WASH.GW.setView(G.cam.x - CAM_AX / gwz, G.cam.y - CAM_AY / gwz, W / gwz, H / gwz);
+    }
     drawBackdrop(p);
     drawCar();
     if (G.shop === 0 && WASH.GW && WASH.GW.ready()) WASH.GW.drawLamp(ctx, G.time);

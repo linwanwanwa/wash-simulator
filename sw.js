@@ -7,11 +7,11 @@
  *   - 只改代码不改贴图时 ASSET_VER 不动 → 老玩家不用重新下 7MB 贴图
  *   - jsDelivr 的 URL 用版本 tag（CDN 常量里的 @m13r4）：分支 @main 有最长 12h 缓存会读到旧脚本，新 tag 是全新地址立刻生效；发版时 workflow 会打同名 tag
  */
-var APP_VER = 'm13r6';
+var APP_VER = 'm13r7';
 var ASSET_VER = 'm13';
 var C_APP = 'wash-app-' + APP_VER;
 var C_IMG = 'wash-img-' + ASSET_VER;
-var CDN = 'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r6/';
+var CDN = 'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r7/';
 
 /* 安装：预缓存页面壳 + 6 个脚本（贴图不预缓存，玩到哪辆车就顺手缓存哪辆车） */
 self.addEventListener('install', function (e) {
@@ -20,6 +20,7 @@ self.addEventListener('install', function (e) {
     root, root + 'index.html', root + 'manifest.json',
     root + 'assets/icons/icon-192.png', root + 'assets/icons/icon-512.png',
     root + 'assets/garage/wang/bg.webp', root + 'assets/garage/wang/lamp.webp', root + 'assets/garage/wang/meta.json',
+    root + 'assets/garage/wang/bg_tall.webp?v=m13r7', root + 'assets/garage/wang/lamp_tall.webp?v=m13r7', root + 'assets/garage/wang/meta_tall.json?v=m13r7',
     CDN + 'src/config.js?v=' + APP_VER,
     CDN + 'src/theme.js?v=' + APP_VER,
     CDN + 'src/sfx.js?v=' + APP_VER,
