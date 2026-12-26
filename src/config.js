@@ -21,32 +21,33 @@ WASH.CFG = {
   FLOOR_Y: 838,         // 世界坐标：地面线
   CAR_X: 375,           // 世界坐标：车位中心
 
-  chapter: { no: 1, title: '开张大吉', target: 1000 },
+  chapter: { no: 1, title: '开张大吉', target: 560 },
 
   // 章节表（M2）：每章有累计营业额目标、本章出场车型池、本章解锁的升级
+  // M13r5 数值重排：按「累计营业额 = 前面的章节 + 本章」算，整局约 84 辆车、25~30 分钟
   chapters: [
     {
-      no: 1, title: '开张大吉', target: 1000, tagline: '巷口老店，靠街坊捧场开张',
+      no: 1, title: '开张大吉', target: 560, tagline: '巷口老店，靠街坊捧场开张',
       vehicles: ['tricycle', 'scooter', 'sedanA', 'sedanB', 'sedanC'],
       upgrades: ['gun', 'sponge', 'towel', 'sign']
     },
     {
-      no: 2, title: '街坊口碑', abs: 15000, target: 14000, tagline: '名气传开了，面包车、SUV、跑车都来了',
+      no: 2, title: '街坊口碑', abs: 9300, target: 8740, tagline: '名气传开了，面包车、SUV、跑车都来了',
       vehicles: ['van', 'suv', 'sport'],
       upgrades: ['pot', 'wax', 'auto', 'renov']
     },
     {
-      no: 3, title: '车队上门', abs: 250000, target: 235000, tagline: '公交公司和工地队长找上门，大车车队来了',
+      no: 3, title: '车队上门', abs: 100000, target: 90700, tagline: '公交公司和工地队长找上门，大车车队来了',
       vehicles: ['bus', 'truck', 'mixer'],
       upgrades: ['brush', 'conv', 'member', 'force']
     },
     {
-      no: 4, title: '贵客临门', abs: 1500000, target: 1250000, tagline: '消防队来做公益清洗，房车贵客也找上门',
+      no: 4, title: '贵客临门', abs: 720000, target: 620000, tagline: '消防队来做公益清洗，房车贵客也找上门',
       vehicles: ['rv', 'firetruck'],
       upgrades: ['chain']
     },
     {
-      no: 5, title: '上天下海', abs: 20000000, target: 18500000, tagline: '私人飞机和豪华游艇开进洗车房，隧道洗车机上线',
+      no: 5, title: '上天下海', abs: 3900000, target: 3180000, tagline: '私人飞机和豪华游艇开进洗车房，隧道洗车机上线',
       vehicles: ['plane', 'yacht'],
       upgrades: ['tunnel']
     }
@@ -81,22 +82,22 @@ WASH.CFG = {
     { id: 'wax',    name: '车蜡', glyph: '蜡', color: '#e8a020', base: 800, effect: '完美奖励 +20%/级' },
     { id: 'auto',   name: '学徒',     glyph: '徒', color: '#6fae3d', base: 500, effect: '自动擦除 +0.5 块/秒' },
     { id: 'renov',  name: '装修',     glyph: '装', color: '#d9564a', base: 2500, effect: '全局小费 +12%/级' },
-    { id: 'brush',  name: '自动滚刷', glyph: '刷', color: '#7a5cff', base: 25000, effect: '自动擦除 +2.5 块/秒' },
-    { id: 'conv',   name: '传送带',   glyph: '带', color: '#2c8c7a', base: 40000, max: 23, effect: '来车间隔 −0.08 秒/级' },
-    { id: 'member', name: '会员卡',   glyph: '卡', color: '#c9483f', base: 60000, effect: '全局小费 +15%/级' },
-    { id: 'force',  name: '清洗力度', glyph: '力', color: '#d9480f', base: 20000, effect: '擦除力度 +15%/级 · 弱项补强' },
-    { id: 'chain',  name: '连锁招牌', glyph: '链', color: '#8a5a2b', base: 150000, effect: '全局小费 +20%/级' },
-    { id: 'tunnel', name: '隧道洗车机', glyph: '隧', color: '#4a6fa5', base: 400000, effect: '自动擦除 +6 块/秒/级' }
+    { id: 'brush',  name: '自动滚刷', glyph: '刷', color: '#7a5cff', base: 9000, effect: '自动擦除 +2.5 块/秒' },
+    { id: 'conv',   name: '传送带',   glyph: '带', color: '#2c8c7a', base: 14000, max: 23, effect: '来车间隔 −0.08 秒/级' },
+    { id: 'member', name: '会员卡',   glyph: '卡', color: '#c9483f', base: 20000, effect: '全局小费 +15%/级' },
+    { id: 'force',  name: '清洗力度', glyph: '力', color: '#d9480f', base: 6000, effect: '擦除力度 +15%/级 · 弱项补强' },
+    { id: 'chain',  name: '连锁招牌', glyph: '链', color: '#8a5a2b', base: 60000, effect: '全局小费 +20%/级' },
+    { id: 'tunnel', name: '隧道洗车机', glyph: '隧', color: '#4a6fa5', base: 220000, effect: '自动擦除 +6 块/秒/级' }
   ],
 
   // ===== M7：手持工具（可随时切换；小水枪为初始工具，其余金币解锁） =====
   // R：特写时屏幕上的刷子半径（像素，恒定）；power：基础擦除倍率；eff：对 4 种污渍的契合倍率
   tools: [
-    { id: 'rag',      name: '抹布',     glyph: '布', color: '#8a6fd8', R: 28, power: 1.25, price: 6000,  eff: { dry: 0.8, wet: 0.9, sticky: 2.0, dust: 0.7 }, tip: '鸟粪/树胶克星' },
-    { id: 'sponge',   name: '海绵',     glyph: '绵', color: '#ffb020', R: 34, power: 0.85, price: 600,   eff: { dry: 1.1, wet: 0.9, sticky: 1.8, dust: 0.7 }, tip: '起泡去粘，鸟粪树胶好用' },
+    { id: 'rag',      name: '抹布',     glyph: '布', color: '#8a6fd8', R: 28, power: 1.25, price: 1200,  eff: { dry: 0.8, wet: 0.9, sticky: 2.0, dust: 0.7 }, tip: '鸟粪/树胶克星' },
+    { id: 'sponge',   name: '海绵',     glyph: '绵', color: '#ffb020', R: 34, power: 0.85, price: 150,   eff: { dry: 1.1, wet: 0.9, sticky: 1.8, dust: 0.7 }, tip: '起泡去粘，鸟粪树胶好用' },
     { id: 'smallGun', name: '小水枪',   glyph: '枪', color: '#2f9bff', R: 36, power: 1.00, price: 0,     eff: { dry: 1.0, wet: 0.9, sticky: 0.6, dust: 0.9 }, tip: '免费初始，打湿一切' },
-    { id: 'bigGun',   name: '大水枪',   glyph: '大', color: '#39a8d8', R: 58, power: 0.62, price: 2500,  eff: { dry: 1.6, wet: 0.8, sticky: 0.7, dust: 1.8 }, tip: '范围大，干泥灰尘一冲就掉' },
-    { id: 'hpGun',    name: '高压水枪', glyph: '压', color: '#d9564a', R: 40, power: 1.45, price: 25000, eff: { dry: 1.3, wet: 1.7, sticky: 0.8, dust: 1.2 }, tip: '专冲湿泥油污，速度最快' }
+    { id: 'bigGun',   name: '大水枪',   glyph: '大', color: '#39a8d8', R: 58, power: 0.62, price: 800,  eff: { dry: 1.6, wet: 0.8, sticky: 0.7, dust: 1.8 }, tip: '范围大，干泥灰尘一冲就掉' },
+    { id: 'hpGun',    name: '高压水枪', glyph: '压', color: '#d9564a', R: 40, power: 1.45, price: 7000, eff: { dry: 1.3, wet: 1.7, sticky: 0.8, dust: 1.2 }, tip: '专冲湿泥油污，速度最快' }
   ],
   // 四段部位对应的污渍类型（与预渲染贴图 front/side/top/back 一一对应）
   stageDirt: ['dry', 'wet', 'sticky', 'dust'],

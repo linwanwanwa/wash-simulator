@@ -189,11 +189,11 @@
 /* 脚本多源兜底加载：按顺序尝试（前一个 7 秒内没加载完或加载出错就换下一个源）。
    镜像走 jsDelivr（国内访问比 GitHub Pages 快得多），最后兜底 GitHub Pages 本家（不设超时，慢也等它）。 */
 (function () {
-  var VER = 'm13r4';
+  var VER = 'm13r5';
   var BASES = [
-    'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r4/',
-    'https://cdn.jsdmirror.com/gh/linwanwanwa/wash-simulator@m13r4/',
-    'https://testingcf.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r4/',
+    'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r5/',
+    'https://cdn.jsdmirror.com/gh/linwanwanwa/wash-simulator@m13r5/',
+    'https://testingcf.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r5/',
     'https://linwanwanwa.github.io/wash-simulator/'
   ];
   /* 本地调试（127.0.0.1 / localhost）：直接读本地文件，不去拉 CDN 上的线上版本 */

@@ -39,9 +39,9 @@
       img.src = url;
     }
     for (var i = 0; i < ids.length; i++) {
-      var im = new Image(); loadTool(im, base + 'assets/tools_ui/' + ids[i] + '.webp?v=m13r4');
+      var im = new Image(); loadTool(im, base + 'assets/tools_ui/' + ids[i] + '.webp?v=m13r5');
       TOOL_ICONS[ids[i]] = im;
-      var ib = new Image(); loadTool(ib, base + 'assets/tools_ui/' + ids[i] + '_big.webp?v=m13r4');
+      var ib = new Image(); loadTool(ib, base + 'assets/tools_ui/' + ids[i] + '_big.webp?v=m13r5');
       TOOL_BIG[ids[i]] = ib;
     }
   })();

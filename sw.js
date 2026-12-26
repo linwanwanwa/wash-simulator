@@ -7,11 +7,11 @@
  *   - 只改代码不改贴图时 ASSET_VER 不动 → 老玩家不用重新下 7MB 贴图
  *   - jsDelivr 的 URL 用版本 tag（CDN 常量里的 @m13r4）：分支 @main 有最长 12h 缓存会读到旧脚本，新 tag 是全新地址立刻生效；发版时 workflow 会打同名 tag
  */
-var APP_VER = 'm13r4';
+var APP_VER = 'm13r5';
 var ASSET_VER = 'm13';
 var C_APP = 'wash-app-' + APP_VER;
 var C_IMG = 'wash-img-' + ASSET_VER;
-var CDN = 'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r4/';
+var CDN = 'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r5/';
 
 /* 安装：预缓存页面壳 + 6 个脚本（贴图不预缓存，玩到哪辆车就顺手缓存哪辆车） */
 self.addEventListener('install', function (e) {
