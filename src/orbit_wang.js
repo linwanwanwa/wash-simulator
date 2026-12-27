@@ -7,12 +7,13 @@
  */
 window.WASH = window.WASH || {};
 (function (W) {
-  var AV = 'm13r8';
+  var AV = 'm13r9';
   var _resBase = '';
   (function () { var sc = document.currentScript; if (sc && sc.src) _resBase = sc.src.replace(/src\/orbit_wang\.js(\?.*)?$/, ''); })();
 
-  // 支持的车型（第 1 章 5 辆；其余车型 / BOSS 继续走旧背景）
-  var SUP = { tricycle: 1, scooter: 1, sedanA: 1, sedanB: 1, sedanC: 1 };
+  // 支持的车型（老王店 1–5 章全部 15 辆车；BOSS 继续走旧背景）
+  var SUP = { tricycle: 1, scooter: 1, sedanA: 1, sedanB: 1, sedanC: 1,
+              van: 1, suv: 1, sport: 1, bus: 1, truck: 1, mixer: 1, rv: 1, firetruck: 1, plane: 1, yacht: 1 };
   var ORDER = ['wide', 'front', 'side', 'top', 'back'];
   var STAGE_NAMES = ['front', 'side', 'top', 'back'];
   var ST_SH = { wide: 0.34, front: 0.42, side: 0.30, top: 0.95, back: 0.40 };
