@@ -7,11 +7,11 @@
  *   - 只改代码不改贴图时 ASSET_VER 不动 → 老玩家不用重新下 7MB 贴图
  *   - jsDelivr 的 URL 用版本 tag（CDN 常量里的 @m13r4）：分支 @main 有最长 12h 缓存会读到旧脚本，新 tag 是全新地址立刻生效；发版时 workflow 会打同名 tag
  */
-var APP_VER = 'm13r9';
-var ASSET_VER = 'm13';
+var APP_VER = 'm14';
+var ASSET_VER = 'm14';
 var C_APP = 'wash-app-' + APP_VER;
 var C_IMG = 'wash-img-' + ASSET_VER;
-var CDN = 'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m13r9/';
+var CDN = 'https://cdn.jsdelivr.net/gh/linwanwanwa/wash-simulator@m14/';
 
 /* 安装：预缓存页面壳 + 6 个脚本（贴图不预缓存，玩到哪辆车就顺手缓存哪辆车） */
 self.addEventListener('install', function (e) {
@@ -19,14 +19,12 @@ self.addEventListener('install', function (e) {
   var shell = [
     root, root + 'index.html', root + 'manifest.json',
     root + 'assets/icons/icon-192.png', root + 'assets/icons/icon-512.png',
-    root + 'assets/garage/wang/bg.webp', root + 'assets/garage/wang/lamp.webp', root + 'assets/garage/wang/meta.json',
-    root + 'assets/garage/wang/bg_tall.webp?v=m13r7', root + 'assets/garage/wang/lamp_tall.webp?v=m13r7', root + 'assets/garage/wang/meta_tall.json?v=m13r7',
     CDN + 'src/config.js?v=' + APP_VER,
     CDN + 'src/theme.js?v=' + APP_VER,
     CDN + 'src/sfx.js?v=' + APP_VER,
     CDN + 'src/cars.js?v=' + APP_VER,
-    CDN + 'src/garage_wang.js?v=' + APP_VER,
-    CDN + 'src/orbit_wang.js?v=' + APP_VER,
+    CDN + 'src/venues_data.js?v=' + APP_VER,
+    CDN + 'src/venues.js?v=' + APP_VER,
     CDN + 'src/main.js?v=' + APP_VER
   ];
   e.waitUntil(caches.open(C_APP).then(function (cache) {
@@ -93,7 +91,7 @@ self.addEventListener('fetch', function (e) {
     return;
   }
 
-  var isImg = /\/assets\/cars3d\//.test(u.pathname);
+  var isImg = /\/assets\/(cars3d|venues)\//.test(u.pathname);
   var cacheName = isImg ? C_IMG : C_APP;
 
   e.respondWith(caches.open(cacheName).then(function (cache) {

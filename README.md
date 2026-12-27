@@ -154,6 +154,17 @@
 - 所有新车机位按封闭房间壳体重新标定（机位、焦距、shift 全部留在房间内部，大车特写不再穿墙/穿顶），每车独立渲染自己的房间底图（停稳 1800×1350 + 绕车过渡 900×675），构图与车身比例沿用三渲二设定。
 - `src/orbit_wang.js` 的 `SUP` 扩展到 15 辆车；`APP_VER` / `VER` / tag 升至 `m13r9`（三维车贴图未改，`ASSET_VER` 保持 `m13`）。
 
+### M14 方案 B 完全版：8 场地 × 5 站位底图 + 17 车 clean/dirty 同机位叠合
+
+- 场景层全面升级为 `venues_b_full v1.2` 方案 B：**8 个 3D 封闭场地**（老王 / 阿珠 / 海风 / 云湾 4 家小店 + 大车洗车场 `bigbay` + 机库 `hangar` + 游艇码头 `dock` + 夜间广场 `plaza`），每个场地 5 个站位底图（wide / front / side / top / back，1200×900），共 40 张底图；**17 辆车**（8 小车 + 9 大车）每车站位 5 张 clean + 5 张 dirty，共 170 张贴图。
+- 新增 `src/venues.js` + `src/venues_data.js`：按 `k = bg.ppm / car.ppm`、`dx = bg.ox − car.ox·k`、`dy = bg.oy − car.oy·k` 把车贴图与 dirty 层叠到底图上（底图锚点对齐停车位，世界坐标 = 底图像素坐标）；换站位时旧 / 新站位 0.22s 交叉淡入。
+- **站位 ↔ 四段清洗一一对应**：`0 前盖板 = front`、`1 侧面 = side`、`2 车顶 = top`、`3 车尾 = back`；进场 / 全景 / 收工 / 离场 / 空档期 = `wide`。大车 9 车 45 张 dirty 层全部渲染并校验 `align_ok`（偏差 ≤ 0.13px；legacy 无 zoom 站位在 `sprite_rig_dirty.py` 中还原旧 `cars_all_config` 相机）。
+- **可擦除污渍层**：每个站位直接由该站位 dirty 贴图生成底图坐标系（1200×900、`mud.K=1`、`ax/ay = bg.ox/oy`）污渍 canvas，擦除、进度统计、85% 高亮呼吸、金泥块闪星、BOSS 三阶段加浓 / 翻转全部沿用；自动设备扫掠网格和半径按 canvas 尺寸自适应。
+- **章节 → 场地**：第 1 章老王 `small_wang`；第 2 章自动切到阿珠 `small_azhu`（商店加成随店铺走，`applyNextChapter` 自动 `G.shop = min(3, chapter)`）；第 3 / 4 章大车 → `bigbay`；第 5 章私人飞机 → `hangar`、游艇 → `dock`；第 6 章火箭 → `bigbay`、巨无霸 → `plaza`。右上角「换店」仍可手动切换 4 家小店。
+- **镜头与面板**：底图整幅装进左侧场景区（HUD 下方，两侧留白用场地边缘平均色填充）；面板展开 / 收起时按剩余场景区重新居中（车心对齐 `scW()/2`，收起再放大 3%），双指捏合 / 缩放控件沿用。
+- 旧 `garage_wang.js` / `orbit_wang.js` 与 `assets/cars3d` / `garage` / `orbit` 已从线上包移除（备份在 `_backup/m14_old`），启动不再后台下载旧房间素材；`sw.js` 图片缓存规则扩展到 `/assets/venues/`。
+- 版本号 `m14`：`index.html` VER / 4 条 CDN BASE、`sw.js` APP_VER / ASSET_VER / CDN / 外壳清单、tag `m14` 同步；`venues.js` 走同样的 4 源 CDN 兜底 + 失败重试。
+
 ## 技术说明
 
 - 纯静态：原生 JS + Canvas 2D + WebAudio 合成音，无框架、无网络请求、无外部依赖。
@@ -161,8 +172,8 @@
 - **加速加载（m12r2）**：脚本与贴图走 jsDelivr 镜像多源兜底（`cdn.jsdelivr.net → cdn.jsdmirror.com → testingcf.jsdelivr.net → GitHub Pages`，index.html 里的 `WASH_ASSET_BASES`，某个源 7 秒没回来或失败自动换下一个），并用 Service Worker（`sw.js`）把脚本 / 贴图缓存到本地，第二次打开起直接读本地。
   镜像 URL 用**版本 tag**（`@m12r2`）而不是 `@main`：jsDelivr 对分支有最长 12 小时缓存，新 tag 是全新地址、立刻生效；发版时 import-assets workflow 会顺带打同名 tag。
   发版规则：页面 / 脚本改动递增 `VER` / `APP_VER` / tag 名（index.html 的 BASES、sw.js 顶部三个常量、workflow 里的 tag）；旧 app 缓存自动清。贴图有改动才递增 `cars.js` 的 `ASSET_VER` + `sw.js` 的 `ASSET_VER`（旧图缓存自动清，不改贴图时老玩家不用重下）。
-- 车辆贴图为三渲二预渲染全分辨率 **WebP**（带 alpha，`assets/cars3d/`），每车 5 张车身图：主视图 q34 + 四段机位 front / side / top / back（2× 高清、按车身裁剪），另加 5 张污渍图；17 辆车（含第 6 章火箭与巨无霸）全部 WebP 合计约 **14.3MB**。
-- **贴图懒加载**：启动时不下载任何贴图；某辆车要出场时才拉这辆车的 5 张车身图 + 5 张污渍图（普通车约 420KB，飞机/游艇约 600~680KB），当前章节其余车型在空闲 1.5 秒后后台补下载。进章节/换车后再也不用等全部车辆下完。
+- 车辆与场地贴图为 Blender 预渲染的 **WebP**（带 alpha）：`assets/venues/bg/<场地>/st0..4.webp`（8 场地 × 5 站位底图，1200×900）与 `assets/venues/cars/<rig>/<车>/st0..4.webp + dirt_st0..4.webp`（17 车 × 5 站位 clean/dirty），合计约 **8.0MB**。
+- **按车懒加载**：某辆车要出场 / 待出场时才下载它的 5 张 clean + 5 张 dirty 与该场地 5 张底图（每车约 0.6~1.0MB）；当前章节其余车型在空闲 1.5 秒后后台预取；换场地（章节切换 / 换店）时再拉新场地底图。
 
 ## 目录
 
@@ -173,9 +184,14 @@ src/
   config.js         数值配置（章节 / 车型 / 升级 / 手感 / 店铺加成）
   theme.js          配色与手绘风绘制工具
   sfx.js            WebAudio 合成音效
-  cars.js           17 款车型贴图（q34 + front/side/top/back）与分部位定义 / 污渍贴图懒加载
+  cars.js           17 款车型分部位定义 / 污渍擦除与金泥 / 泥块分布与统计工具（旧贴图加载已停止使用）
+  venues_data.js    方案 B 场地 / 车辆叠合元数据（ox/oy/ppm/rw/rh、场地映射、环境色）
+  venues.js         方案 B 渲染：多源懒加载、底图 + clean + dirty 叠合绘制、可擦除污渍 canvas
   main.js           状态机 / 章节推进 / 第 6 章 BOSS 三阶段 / 镜头 / 擦除与进度统计 / 结算 / 通关结局 / UI / 存档
-assets/cars3d/      17 车 × (5 张车身 WebP + 5 张污渍 WebP) + meta.json（sedanA/B/C、scooter、tricycle、van、suv、sport、bus、truck、mixer、rv、firetruck、plane、yacht、rocket、boss）
+assets/venues/      8 场地 × 5 站位底图 + 17 车 × 5 站位 clean/dirty WebP（约 8.0MB）
+assets/tools_ui/    3D 手持工具图（方案 A UI）
+assets/icons/       PWA 图标
+_backup/m14_old/    M13 旧素材备份（cars3d / garage / orbit / garage_wang.js / orbit_wang.js，不随线上包发布）
 ```
 
 ## 已知限制

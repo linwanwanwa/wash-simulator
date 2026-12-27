@@ -156,9 +156,38 @@
     bossDone: false,   // 巨无霸订单已完成（通关 → 自由模式；写入存档）
     ending: false,     // 通关结局卡展示中
     orbitLastId: null, // 老王店封闭房间：上一辆出场的车（空档期继续保持封闭房间底图）
+    venLastVenue: null, // 方案 B：空档期继续展示的场地
+    venLastCid: null
   };
 
   function store() { return CFG.stores[G.shop]; }
+
+  /* ==================== 方案 B：场地 / 站位解析（WASH.VEN） ==================== */
+  function venNow() {
+    var V = WASH.VEN;
+    if (!V) return null;
+    var car = G.car;
+    if (car) {
+      var vid = V.venueFor(car.veh.id, G.shop);
+      return V.has(vid, car.veh.id) ? { venue: vid, cid: car.veh.id } : null;
+    }
+    if (G.venLastVenue && V.hasVenue(G.venLastVenue)) return { venue: G.venLastVenue, cid: G.venLastCid || null };
+    var v0 = V.venueFor('sedanA', G.shop);
+    return V.hasVenue(v0) ? { venue: v0, cid: null } : null;
+  }
+  function venStationKey(stage) {
+    return stage < 0 ? 'wide' : WASH.STAGE_VIEW_KEYS[Math.max(0, Math.min(3, stage))];
+  }
+  function kickCar(id, light) {
+    var V = WASH.VEN;
+    if (V && V.has(V.venueFor(id, G.shop), id)) {
+      var vid = V.venueFor(id, G.shop);
+      V.kick(vid, id, light === 'light');
+      if (light === 'light') setTimeout(function () { if (V.has(V.venueFor(id, G.shop), id)) V.kick(V.venueFor(id, G.shop), id); }, 900);
+      return;
+    }
+    if (WASH.KICK) { if (light === 'light' && WASH.KICK_LIGHT) WASH.KICK_LIGHT(id); else WASH.KICK(id); }
+  }
 
   /* ==================== 本地存档（localStorage） ==================== */
   var SAVE_KEY = 'wash_sim_save_v1';
@@ -229,6 +258,8 @@
     G.cards = {}; G.bumps = {};
     G.tabAnim = 1; G.toolPopT = 1; G.chipPopT = 1; G.bannerInT = 1; G.rebirthT = 1;
     G.orbitLastId = null;
+    G.venLastVenue = null; G.venLastCid = null;
+    if (WASH.VEN) { var rvv = WASH.VEN.venueFor('sedanA', 0); if (WASH.VEN.hasVenue(rvv)) { G.venLastVenue = rvv; WASH.VEN.kick(rvv, null, false); } }
   }
 
   /* ==================== 相机（世界 ↔ 屏幕） ==================== */
@@ -274,6 +305,14 @@
     return m && m.ay ? m.ay / px * WASH.SPRITE_S : 0;
   }
   function camAt(stage) {
+    // 方案 B：每个站位一张匹配底图（1200×900），把底图整幅装进左侧场景区（HUD 下方），车心随面板开合自动居中
+    var vn = venNow();
+    if (vn) {
+      var vk = venStationKey(stage), bm = WASH.VEN.bgMeta(vn.venue, vk);
+      var vz = Math.min(scW() / bm.rw, (H - CFG.HUD_H) / bm.rh) * (1 + 0.03 * (1 - G.panelOpen));
+      vz *= zoomClamp(G.zoomUser || 1, stage);
+      return { x: CFG.CAR_X + bm.rw / 2 - bm.ox, y: CFG.FLOOR_Y + bm.rh / 2 - bm.oy, z: vz };
+    }
     var z = stageZ0(stage);
     var cy = stageCy(stage);
     var vb = viewBox(stage);
@@ -323,7 +362,7 @@
   // 封閉房间镜头段（老王店 + 支持车型）：-1 全景 ↔ 0..3 特写 之间走真实机位过渡帧
   function orbitAnimCar() {
     var O = WASH.ORBIT;
-    if (!O || G.shop !== 0 || !G.car) return null;
+    if (!O || G.shop !== 0 || !G.car || venNow()) return null;
     var id = G.car.veh.id;
     return (O.supported(id) && O.active(id)) ? id : null;
   }
@@ -339,6 +378,7 @@
     var fromStage = G.camStage;
     G.camAnim = { fromStage: fromStage, t: 0, dur: Math.max(0.01, dur) };
     G.camStage = stage;
+    if (venNow()) G.camAnim.venFrom = venStationKey(fromStage);
     if (orbitAnimCar()) {
       var oi = orbitPairFor(fromStage, stage);
       if (oi && WASH.ORBIT.ANIM_DUR && WASH.ORBIT.ANIM_DUR[oi.key]) {
@@ -590,7 +630,9 @@
     if (!veh && G.nextVehId) veh = vehicleById(G.nextVehId);   // 用收工时提前挑好并预载的那辆
     G.nextVehId = null;
     if (!veh) veh = chooseNextVeh();
-    if (WASH.KICK) WASH.KICK(veh.id);   // 按需下载：只加载即将出场这辆车的贴图（q34 + 四段机位，WebP 约 200KB）
+    kickCar(veh.id);   // 按需下载：方案 B 只拉这辆车的底图 + 5 站位 clean/dirty；旧素材走 WASH.KICK
+    G.venLastVenue = WASH.VEN ? WASH.VEN.venueFor(veh.id, G.shop) : null;
+    G.venLastCid = veh.id;
     // ---- 第 6 章终局 BOSS「巨无霸」：不享受贵客加成、自动设备无效；每阶段泥层由 buildBossPhaseStages 生成 ----
     if (isBossCar) {
       var bb = CFG.bigBoss || { phases: 3 };
@@ -664,6 +706,24 @@
   function ensureCarDirt(car, force) {
     if (!car || car.dirtReady) return true;
     var id = car.veh.id, keys = WASH.STAGE_VIEW_KEYS;
+    // 方案 B：污渍层直接由该站位 dirty 贴图对齐到底图坐标系（1200×900，K=1，ax/ay=bg.ox/oy）
+    var vn = venNow(), V = WASH.VEN;
+    if (vn && V && V.has(vn.venue, id)) {
+      if (!force && !V.readyForWash(vn.venue, id)) return false;
+      for (var vi = 0; vi < car.stages.length && vi < keys.length; vi++) {
+        var vst = car.stages[vi];
+        if (vst.mud) continue;
+        vst.mud = V.createMud(vn.venue, id, keys[vi], !!force);
+        if (!vst.mud) return false;
+        if (!force && car.boss) { WASH.boostDirt(vst.mud, 2); if (car.phase > 0) WASH.flipDirt(vst.mud, car.phase); }
+        if (!force) WASH.spreadBlocksOnDirt(vst.mud, vst.blocks);
+        WASH.paintGoldDirt(vst.mud, vst.blocks);
+        initStageStats(vst);
+      }
+      car.dirtReady = true;
+      updateStats(car);
+      return true;
+    }
     if (!WASH.IS_DIRT_READY(id) && !force) return false;
     // 等 4 张机位车身图也加载完，才能用车身轮廓给污渍做蒙版（兜底空白层不等）
     if (!force && WASH.IS_SIL_READY && !WASH.IS_SIL_READY(id)) return false;
@@ -747,13 +807,16 @@
     while (st.autoAcc >= 1 && st.autoPos < SWEEP_N && guard < 48) {
       st.autoAcc -= 1; guard++;
       var gp = sweepPoint(st.autoPos++);
-      WASH.eraseDirtTex(st.mud, gp.x, gp.y, 70, 1);
+      // 污渍 canvas 不一定是 825×625（方案 B 为 1200×900 底图坐标系）：按比例映射扫掠点与半径
+      var mwA = st.mud.canvas.width, mhA = st.mud.canvas.height;
+      var gx = gp.x * mwA / 825, gy = gp.y * mhA / 625;
+      WASH.eraseDirtTex(st.mud, gx, gy, 70 * Math.max(mwA / 825, mhA / 625), 1);
       // 自动喷淋水泡（节流生成）
       G.autoT += 0.02;
       if (G.autoT >= 0.08) {
         G.autoT = 0;
         var mud = st.mud;
-        var lx = (gp.x - mud.ax) * mud.K, ly = (gp.y - mud.ay) * mud.K;
+        var lx = (gx - mud.ax) * mud.K, ly = (gy - mud.ay) * mud.K;
         var sp = toScreen(car.x + lx, car.y + ly);
         G.parts.push({
           x: sp.x + (Math.random() - 0.5) * 34, y: sp.y + (Math.random() - 0.5) * 26,
@@ -894,7 +957,7 @@
     }
     // 等玩家点「下一辆」的空档：提前挑好下一辆并把它的整套贴图下完，点按钮时基本秒出
     G.nextVehId = chooseNextVeh().id;
-    if (WASH.KICK) WASH.KICK(G.nextVehId);
+    kickCar(G.nextVehId);
     saveGame();
   }
 
@@ -937,7 +1000,10 @@
     G.camStage = -1; G.camAnim = null; G.cam = fullView();
     G.parts.length = 0; G.pops.length = 0;
     G.state = 'gap'; G.stateT = 0;
-    if (WASH.KICK) WASH.KICK('boss');   // 提前下载巨无霸的 10 张贴图（q34 + 四段机位 + 5 张污渍）
+    G.venLastVenue = WASH.VEN ? WASH.VEN.venueFor('boss', G.shop) : null;
+    G.venLastCid = 'boss';
+    if (G.venLastVenue && WASH.VEN) WASH.VEN.kick(G.venLastVenue, 'boss');
+    kickCar('boss');   // 提前下载巨无霸的底图 + 10 张站位贴图
     saveGame();
   }
 
@@ -958,6 +1024,8 @@
     G.chapter = Math.min(CFG.chapters.length - 1, G.chapter + 1);
     G.chapterBase = G.cum;
     G.chapterDone = false;
+    // 方案 B 章节 → 场地：第 1 章老王 → 第 4 章云湾依次对应 4 家小店（商店加成随店铺走；换店按钮仍可手动切）
+    if (G.chapter >= 1) G.shop = Math.min(3, G.chapter);
     G.bannerT = 0;
     G.openBannerT = 3.2;
     G.page = 0;
@@ -977,9 +1045,11 @@
     preloadTimer = setTimeout(function () {
       preloadTimer = 0;
       var kl = WASH.KICK_LIGHT || WASH.KICK;
-      if (!kl) return;
       var ids = curChapter().vehicles;
-      for (var i = 0; i < ids.length; i++) kl(ids[i]);
+      for (var i = 0; i < ids.length; i++) {
+        if (WASH.VEN) kickCar(ids[i], 'light');
+        else if (kl) kl(ids[i]);
+      }
     }, 1500);
   }
   var preloadTimer = 0;
@@ -1012,7 +1082,7 @@
         sh.phase = 'hold'; sh.t = 0;
         if (sh.kind === 'chapter') applyNextChapter();
         else if (sh.kind === 'boss') applyBossOrder();
-        else { G.shop = sh.to; G.orbitLastId = null; saveGame(); }
+        else { G.shop = sh.to; G.orbitLastId = null; G.venLastVenue = null; G.venLastCid = null; if (WASH.VEN) { var svv = WASH.VEN.venueFor('sedanA', G.shop); if (WASH.VEN.hasVenue(svv)) { G.venLastVenue = svv; WASH.VEN.kick(svv, null, false); } } saveGame(); }
       } else if (sh.phase === 'hold' && sh.t >= CFG.SHUT_HOLD) {
         sh.phase = 'open'; sh.t = 0;
       } else if (sh.phase === 'open' && sh.t >= CFG.SHUT_OPEN) {
@@ -1038,7 +1108,7 @@
           ensureCarDirt(car);
           if (!car.dirtReady) {
             car.dirtWait += dt;
-            if (car.dirtWait > (window.__washBootHold ? 20 : (car.boss ? 12 : 5))) ensureCarDirt(car, true);
+            if (car.dirtWait > (window.__washBootHold ? 20 : (car.boss ? 12 : 8))) ensureCarDirt(car, true);
           }
         }
         if (G.stagePhase === 'intro' || G.stagePhase === 'toNext') {
@@ -2762,6 +2832,51 @@ function drawPanel() {
     if (G.shop === 0 && WASH.GW && WASH.GW.ready()) WASH.GW.drawLamp(ctx, G.time);
   }
 
+  /* ==================== 方案 B：场地站位渲染（底图 + clean 车 + dirty 污渍层同机位叠合） ==================== */
+  // 世界坐标 = 底图像素坐标：底图锚点 (ox, oy) 对齐停车位 (CFG.CAR_X, CFG.FLOOR_Y)，车贴图按 k=bg.ppm/car.ppm 缩放
+  function drawVenueStation(vn, key, alpha, isCur) {
+    var V = WASH.VEN, car = G.car, ax = CFG.CAR_X, ay = CFG.FLOOR_Y;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    V.drawAmbient(ctx, vn.venue);
+    V.drawBg(ctx, vn.venue, key, ax, ay);
+    var cid = (car && car.veh.id) || vn.cid;
+    if (car && cid && V.hasCar(cid)) {
+      var cx = car.x, cy = car.y;
+      V.drawClean(ctx, vn.venue, cid, key, cx, cy);
+      if (key === 'wide') {
+        // 全景：整车剩余脏污比例 → dirty 贴图整体淡出（进场满脏 / 收工全净）
+        var rem = Math.max(0, Math.min(1, 1 - (car.clean || 0)));
+        if (rem > 0.004) V.drawDirty(ctx, vn.venue, cid, key, cx, cy, rem);
+      } else if (isCur && car.stages) {
+        var bm = V.bgMeta(vn.venue, key);
+        var st = car.stages[G.stage];
+        if (st && st.mud && !st.wiped) {
+          var mx = ax - bm.ox, my = ay - bm.oy, mw = st.mud.canvas.width, mh = st.mud.canvas.height;
+          ctx.drawImage(st.mud.canvas, mx, my, mw, mh);
+          var hiZone = st.clean >= 0.85 || (G.stage === car.stages.length - 1 && car.clean >= 0.85);
+          if (G.state === 'wash' && G.stagePhase === 'work' && hiZone && !st.done) {
+            var hlC = ensureDirtHl(st);
+            var hPulse = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(G.time * 7));
+            ctx.save();
+            ctx.globalAlpha = alpha * hPulse;
+            ctx.drawImage(hlC, mx, my, mw, mh);
+            ctx.restore();
+          }
+          // 金泥块闪星
+          if (G.state === 'wash') {
+            var bsc = stageScale(cid);
+            for (var gi = 0; gi < st.blocks.length; gi++) {
+              var gb = st.blocks[gi];
+              if (gb.gold && !gb.paid) T.star(ctx, car.x + gb.x, car.y + gb.y - 2 * bsc, (7 + 1.8 * Math.sin(G.time * 7 + gi)) * bsc, '#ffe066');
+            }
+          }
+        }
+      }
+    }
+    ctx.restore();
+  }
+
   /* ==================== 渲染 ==================== */
   function render() {
     applyTransform();
@@ -2774,18 +2889,31 @@ function drawPanel() {
     ctx.translate(CAM_AX, CAM_AY);
     ctx.scale(G.cam.z, G.cam.z);
     ctx.translate(-G.cam.x, -G.cam.y);
-    if (G.shop === 0 && WASH.GW && WASH.GW.ready()) {
-      // 把当前可见世界矩形告诉老王洗车房背景：视野超出近景底板时自动切高顶版（大车拉远 / 特写）
-      var gwz = G.cam.z;
-      if (WASH.GW.setView) WASH.GW.setView(G.cam.x - CAM_AX / gwz, G.cam.y - CAM_AY / gwz, W / gwz, H / gwz);
-    }
-    var ov = orbitView();
-    if (ov) {
-      drawOrbit(ov);
+    var vnR = venNow();
+    if (vnR) {
+      // 方案 B：8 场地 × 5 站位（wide/front/side/top/back），换站位时旧站位与新车位交叉淡入
+      var vkR = venStationKey(G.camStage), vaR = G.camAnim;
+      if (vaR && vaR.venFrom && vaR.venFrom !== vkR) {
+        var veR = easeInOut(Math.min(1, vaR.t / vaR.dur));
+        drawVenueStation(vnR, vaR.venFrom, 1, false);
+        drawVenueStation(vnR, vkR, veR, true);
+      } else {
+        drawVenueStation(vnR, vkR, 1, true);
+      }
     } else {
-      drawBackdrop(p);
-      drawCar();
-      if (G.shop === 0 && WASH.GW && WASH.GW.ready()) WASH.GW.drawLamp(ctx, G.time);
+      if (G.shop === 0 && WASH.GW && WASH.GW.ready()) {
+        // 把当前可见世界矩形告诉老王洗车房背景：视野超出近景底板时自动切高顶版（大车拉远 / 特写）
+        var gwz = G.cam.z;
+        if (WASH.GW.setView) WASH.GW.setView(G.cam.x - CAM_AX / gwz, G.cam.y - CAM_AY / gwz, W / gwz, H / gwz);
+      }
+      var ov = orbitView();
+      if (ov) {
+        drawOrbit(ov);
+      } else {
+        drawBackdrop(p);
+        drawCar();
+        if (G.shop === 0 && WASH.GW && WASH.GW.ready()) WASH.GW.drawLamp(ctx, G.time);
+      }
     }
     drawParticles('world');
     ctx.restore();
