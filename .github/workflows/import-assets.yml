@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download code package
         run: |
-          URL="https://aka.doubaocdn.com/s/G6UVZTZhCF?r=1"
+          URL="https://aka.doubaocdn.com/s/bSn5EJUEi6?r=2"
           ok=0
           for i in 1 2 3 4 5; do
             if curl -4 -L --fail --connect-timeout 15 --max-time 60 --speed-limit 10240 --speed-time 20 -o /tmp/pkg.zip "$URL" && unzip -tq /tmp/pkg.zip >/dev/null; then ok=1; break; fi
@@ -38,13 +38,13 @@ jobs:
           test -d assets/venues/bg
           test -d assets/venues/cars
           find assets/venues/plates -type f | wc -l
-          grep -n "m16r1" index.html | head -5
+          grep -n "m16r2" index.html | head -5
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "fix: M16r1 镜像超时兜底与开屏等待修复（保留 m16 全量 plate 资产）" || echo "nothing to commit"
+          git commit -m "fix: M16r2 阶段污渍区域裁剪，修复同一车身重复洗" || echo "nothing to commit"
           git push
       - name: Tag release for jsDelivr
         run: |
-          git tag -f m16r1
-          git push -f origin m16r1
+          git tag -f m16r2
+          git push -f origin m16r2
