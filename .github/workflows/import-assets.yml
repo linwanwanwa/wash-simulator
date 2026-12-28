@@ -16,13 +16,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download package
         run: |
-          URL="https://aka.doubaocdn.com/s/jky3Uaicjw"
+          URL="https://aka.doubaocdn.com/s/jky3Uaicjw?dl=2"
           ok=0
-          for i in 1 2 3; do
-            if curl -4 -L --fail --connect-timeout 20 --max-time 900 --retry 2 --retry-all-errors -o /tmp/pkg.zip "$URL"; then ok=1; break; fi
+          for i in 1 2 3 4; do
+            if curl -4 -L --fail --connect-timeout 15 --max-time 240 --speed-limit 20480 --speed-time 40 --retry 2 --retry-all-errors -o /tmp/pkg.zip "$URL"; then ok=1; break; fi
             echo "attempt $i failed"; sleep 5
           done
-          if [ "$ok" != "1" ]; then curl -4 -L --fail --connect-timeout 20 --max-time 900 -o /tmp/pkg.zip "$URL?x=1"; fi
+          if [ "$ok" != "1" ]; then echo "download failed"; exit 1; fi
           ls -l /tmp/pkg.zip
           rm -rf /tmp/pkg && mkdir -p /tmp/pkg && unzip -o -q /tmp/pkg.zip -d /tmp/pkg
           ls -la /tmp/pkg | head -20
