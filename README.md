@@ -172,6 +172,13 @@
 - **运行时 plate 模式**：`venues.js` / `main.js` 对已生成 plate 的「场地×车」组自动切换为整幅一体化底图 + 全幅 dirty 层（相机取景、污渍擦除、进度统计、85% 高亮、金泥闪星全部沿用）；未渲染 plate 的组继续走 m14 旧叠合兜底。
 - 版本号 `m15r1`（m15 修正板）：`index.html` VER / CDN BASE、`sw.js` APP_VER / ASSET_VER / CDN、`venues_data.js` VEN_VER、tag `m15r1` 同步；修掉 clean plate 误烘入污渍的渲染顺序问题（clean 先渲、dirty 后搭材质）。
 
+### M16 全场地 × 全车型一体化光影重渲
+
+- 「场地灯光一体化重渲」覆盖全部 **41 组场地×车**（4 家小店 × 8 小车、大车场 6 车、机库飞机、码头游艇、夜间广场巨无霸）：`assets/venues/plates/<场地>/<车>/st0..4.webp`（场地灯光里带干净车渲的整幅底图）+ `dirt_st0..4.webp`（同机位全幅可擦除污渍层），车不再像棚拍贴纸，带真实落地投影、地面反光与环境色光。
+- 运行时 `venues.js` / `main.js` 自动识别有 plate 的场地×车组走新底图；普通车型进场 / 离场仍用旧 wide 底图 + 车贴图横移（机位与 plate 一致时自动启用，车从右边开进来停在中央）；巨无霸（2.2× 物理放大、重设五站位）保持 plate 静止登场。
+- 未收录 plate 的组继续兜底走 m14 旧叠合逻辑，不影响旧存档与流程。
+- 版本号 `m16`：`index.html` VER / CDN BASE、`sw.js` APP_VER / ASSET_VER / CDN、`venues_data.js` VEN_VER、tag `m16` 同步。
+
 ## 技术说明
 
 - 纯静态：原生 JS + Canvas 2D + WebAudio 合成音，无框架、无网络请求、无外部依赖。

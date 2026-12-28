@@ -135,6 +135,7 @@ window.WASH = window.WASH || {};
       // plate 模式：只加载重渲底图 + 全幅 dirty；另备 wide 旧底图 + 单车贴图给进场/离场横移那一下
       var rb0 = bgRec(venue, 'wide', true); if (rb0 && !rb0.started) _load(rb0);
       var rc0 = carRec(cid, 'wide', true); if (rc0 && !rc0.started) _load(rc0);
+      var rd0 = dirtRec(cid, 'wide', true); if (rd0 && !rd0.started) _load(rd0);
       for (var i = 0; i < keys.length; i++) {
         var rp = plateRec(venue, cid, keys[i], true); if (rp) _load(rp);
         var rpd = plateDirtRec(venue, cid, keys[i], true); if (rpd) _load(rpd);

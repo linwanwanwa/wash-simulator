@@ -2863,14 +2863,22 @@ function drawPanel() {
       }
     }
   }
+  function legacyWideMatch(V, venue, cid) {
+    // 只有旧 wide 底图与重渲 plate 机位一致（非巨无霸）时，进场/离场才用旧「车横移」表现，避免尺寸/机位跳变
+    var pm = V.plateMeta && V.plateMeta(venue, cid, 'wide'), bm = V.bgMeta(venue, 'wide');
+    return !!(pm && bm && bm.rw === pm.rw && bm.rh === pm.rh && Math.abs(bm.ox - pm.ox) < 0.6 && Math.abs(bm.oy - pm.oy) < 0.6 && Math.abs(bm.ppm - pm.ppm) < 0.25);
+  }
   function drawVenueStation(vn, key, alpha, isCur) {
     var V = WASH.VEN, car = G.car, ax = CFG.CAR_X, ay = CFG.FLOOR_Y;
     var cid = (car && car.veh.id) || vn.cid;
     ctx.save();
     ctx.globalAlpha = alpha;
     V.drawAmbient(ctx, vn.venue);
-    // plate 模式（一体化重渲组）：场地灯里带车渲好的整幅底图 + 同机位 dirty 层；进出场不再用小比例旧车贴图横移，避免尺寸跳变
-    if (car && cid && V.hasPlate && V.hasPlate(vn.venue, cid, key) && V.plateReady(vn.venue, cid, key)) {
+    // 进场 / 离场横移：普通车用旧 wide 底图 + clean 车贴图播车开进来/开出去；巨无霸（机位已换）保持 plate 静止
+    var useSlide = !!(car && cid && !car.boss && key === 'wide' && (G.state === 'enter' || G.state === 'leave') &&
+      V.legacyWideReady && V.legacyWideReady(vn.venue, cid) && legacyWideMatch(V, vn.venue, cid));
+    // plate 模式（一体化重渲组）：场地灯里带车渲好的整幅底图 + 同机位 dirty 层
+    if (!useSlide && car && cid && V.hasPlate && V.hasPlate(vn.venue, cid, key) && V.plateReady(vn.venue, cid, key)) {
       V.drawPlate(ctx, vn.venue, cid, key, ax, ay);
       if (key === 'wide') {
         var prem = Math.max(0, Math.min(1, 1 - (car.clean || 0)));
