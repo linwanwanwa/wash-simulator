@@ -170,7 +170,7 @@
 - **光影根因修复**：m14 是把「空场地底图」和「棚拍冷白世界光下渲的透明车贴图」按 k 叠合，缺场地暖色灯、落地投影和地面反射，车像贴纸。新增「场地一体化重渲」资产 `assets/venues/plates/<场地>/<车>/st0..4.webp + dirt_st0..4.webp`：在对应场地 3D 场景里按场地灯光、world、封闭场景反弹光把车和场地一起渲（同机位 1200×900），dirty 层同机位全幅 RGBA 对齐，作为可擦除污渍 canvas。
 - **巨无霸物理放大 2.2×**：BOSS 车模在广场场景里实际放大 2.2 倍（约 5.04m → 11.1m 高、12.5m 长），比 6.3m 城门高近一倍，路灯 / 围栏 / 舞台在它旁边都是小物件；重设五站位机位（wide/front/side/top/back），围栏外推、月亮移到右上夜空不压车顶，dirty 配置随机身等比放大。
 - **运行时 plate 模式**：`venues.js` / `main.js` 对已生成 plate 的「场地×车」组自动切换为整幅一体化底图 + 全幅 dirty 层（相机取景、污渍擦除、进度统计、85% 高亮、金泥闪星全部沿用）；未渲染 plate 的组继续走 m14 旧叠合兜底。
-- 版本号 `m15`：`index.html` VER / CDN BASE、`sw.js` APP_VER / ASSET_VER / CDN、tag `m15` 同步。
+- 版本号 `m15r1`（m15 修正板）：`index.html` VER / CDN BASE、`sw.js` APP_VER / ASSET_VER / CDN、`venues_data.js` VEN_VER、tag `m15r1` 同步；修掉 clean plate 误烘入污渍的渲染顺序问题（clean 先渲、dirty 后搭材质）。
 
 ## 技术说明
 
