@@ -525,13 +525,25 @@
     var counts = st.countLeft;
     for (var i = 0; i < nb; i++) counts[i] = 0;
     var total = 0;
+    var bestMap = sc.best;
+    if (bestMap) {
+      // 预计算的最近泥块查表（泥块位置初始化后不再变化）：去掉每像素 × 泥块数的距离循环
+      for (var py = 0; py < sh; py++) {
+        var row = py * sw;
+        for (var px = 0; px < sw; px++) {
+          var idx = row + px;
+          if (data[idx * 4 + 3] > 26) { counts[bestMap[idx]]++; total++; }
+        }
+      }
+      return total;
+    }
     var bx = [], by = [];
     for (i = 0; i < nb; i++) { bx.push(st.blocks[i].tx); by.push(st.blocks[i].ty); }
-    for (var py = 0; py < sh; py++) {
-      var my = (py + 0.5) * sy;
-      for (var px = 0; px < sw; px++) {
-        if (data[(py * sw + px) * 4 + 3] > 26) {
-          var mx = (px + 0.5) * sx;
+    for (var py2 = 0; py2 < sh; py2++) {
+      var my = (py2 + 0.5) * sy;
+      for (var px2 = 0; px2 < sw; px2++) {
+        if (data[(py2 * sw + px2) * 4 + 3] > 26) {
+          var mx = (px2 + 0.5) * sx;
           var best = 0, bd = 1e18;
           for (var j = 0; j < nb; j++) {
             var dx = mx - bx[j], dy = my - by[j];
@@ -562,10 +574,31 @@
     var sw = Math.max(8, Math.ceil(c.width / k)), sh = Math.max(8, Math.ceil(c.height / k));
     var sc = document.createElement('canvas');
     sc.width = sw; sc.height = sh;
-    st.stat = { w: sw, h: sh, ctx: sc.getContext('2d'), sx: c.width / sw, sy: c.height / sh };
+    var stat = { w: sw, h: sh, ctx: sc.getContext('2d'), sx: c.width / sw, sy: c.height / sh };
+    // 每个采样格归属最近的泥块（只算一次，后续 measureStage 直接查表）
+    var nb = st.blocks.length, bestMap = null;
+    if (nb > 0 && nb <= 255) {
+      bestMap = new Uint8Array(sw * sh);
+      for (var py = 0; py < sh; py++) {
+        var my = (py + 0.5) * stat.sy;
+        for (var px = 0; px < sw; px++) {
+          var mx = (px + 0.5) * stat.sx;
+          var best = 0, bd = 1e18;
+          for (var j = 0; j < nb; j++) {
+            var dx = mx - st.blocks[j].tx, dy = my - st.blocks[j].ty;
+            var d = dx * dx + dy * dy;
+            if (d < bd) { bd = d; best = j; }
+          }
+          bestMap[py * sw + px] = best;
+        }
+      }
+    }
+    stat.best = bestMap;
+    st.stat = stat;
     st.countLeft = new Array(st.blocks.length);
     st.countInit = new Array(st.blocks.length);
     st.left = measureStage(st);
+    st._statVer = st.mud.ver;
     st.dirty0 = st.left;
     for (var i = 0; i < st.blocks.length; i++) st.countInit[i] = st.countLeft[i];
     st.clean = 0;
@@ -579,6 +612,9 @@
       if (!st.mud) continue;
       totInit += st.dirty0;
       if (st.wiped) continue;
+      // 只重算污渍实际变化过的阶段（擦除会增加 mud.ver），其余沿用上次结果，避免每次统计都 4 段全量 getImageData
+      if (st._statVer === st.mud.ver && st.left !== undefined) { totLeft += st.left; continue; }
+      st._statVer = st.mud.ver;
       var left = measureStage(st);
       st.left = left;
       totLeft += left;
@@ -1478,7 +1514,7 @@
   }
 
   /* ==================== 车辆与泥渍（世界坐标） ==================== */
-  // 剩余污渍白色高亮缓存（半分辨率 412×312）：白色实心 + 轮廓外发光，擦除后按 mud.ver 节流重建
+  // 剩余污渍白色高亮缓存（半分辨率 412×312）：纯 canvas 合成（不再 getImageData 逐像素回写），擦除后按 mud.ver 节流重建
   function ensureDirtHl(st) {
     var HL_S = 0.5;
     var hw0 = Math.max(2, Math.round(st.mud.canvas.width * HL_S)), hh0 = Math.max(2, Math.round(st.mud.canvas.height * HL_S));
@@ -1488,19 +1524,19 @@
       hlC.width = hw0; hlC.height = hh0;
       st._hl = hlC; st._hlVer = -1;
     }
-    if (st._hlVer !== st.mud.ver && (!st._hlT || G.time - st._hlT > 0.12)) {
+    if (st._hlVer !== st.mud.ver && (!st._hlT || G.time - st._hlT > 0.08)) {
       st._hlT = G.time;
       var hx = hlC.getContext('2d');
       hx.globalCompositeOperation = 'source-over';
       hx.globalAlpha = 1;
       hx.clearRect(0, 0, hw0, hh0);
+      // 叠画两次加实 alpha，再用 source-in 整体染白 → 半透明泥点也变成实白高亮
       hx.drawImage(st.mud.canvas, 0, 0, hw0, hh0);
-      var hImg = hx.getImageData(0, 0, hw0, hh0), hd = hImg.data;
-      for (var hi = 0; hi < hd.length; hi += 4) {
-        var ha = hd[hi + 3];
-        if (ha > 0) { hd[hi] = 255; hd[hi + 1] = 255; hd[hi + 2] = 255; hd[hi + 3] = Math.min(255, ha * 3); }
-      }
-      hx.putImageData(hImg, 0, 0);
+      hx.drawImage(st.mud.canvas, 0, 0, hw0, hh0);
+      hx.globalCompositeOperation = 'source-in';
+      hx.fillStyle = '#ffffff';
+      hx.fillRect(0, 0, hw0, hh0);
+      // 外发光轮廓：用已染白的高亮层做 8 方向偏移（小画布，避免每次缩放 1200×900 原图 8 次）
       var rimC = st._hlRim;
       if (!rimC) {
         rimC = document.createElement('canvas');
@@ -1512,16 +1548,12 @@
       rx.globalAlpha = 1;
       rx.clearRect(0, 0, hw0, hh0);
       var HR = 4, HSTEP = 8;
-      var mw0 = st.mud.canvas.width, mh0 = st.mud.canvas.height;
       for (var hi2 = 0; hi2 < HSTEP; hi2++) {
         var ang = hi2 / HSTEP * Math.PI * 2;
-        rx.drawImage(st.mud.canvas, 0, 0, mw0, mh0, Math.round(Math.cos(ang) * HR), Math.round(Math.sin(ang) * HR), hw0, hh0);
+        rx.drawImage(hlC, Math.round(Math.cos(ang) * HR), Math.round(Math.sin(ang) * HR));
       }
-      rx.globalCompositeOperation = 'source-in';
-      rx.fillStyle = '#ffffff';
-      rx.fillRect(0, 0, hw0, hh0);
       rx.globalCompositeOperation = 'destination-out';
-      rx.drawImage(st.mud.canvas, 0, 0, hw0, hh0);
+      rx.drawImage(hlC, 0, 0);
       rx.globalCompositeOperation = 'source-over';
       hx.globalCompositeOperation = 'source-over';
       hx.drawImage(rimC, 0, 0);

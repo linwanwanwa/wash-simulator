@@ -199,6 +199,12 @@
 - 进出场动画：点「下一辆」/收工后，车沿 `TURN_PATH` 开向场景门口并从门框内裁剪缩放（老王/阿朱/海风/云湾卷帘门、大车房卷帘门、云湾机库大门、码头外海水面、plaza 城堡门），离场结束进入 `gap` 空场景等待 `CFG.NEXT_GAP_T = 1.0s`，随后下一辆从同一扇门倒放进场（`ENTER_T=1.25s`、`LEAVE_T=1.15s`），`settle()` 时预热当前车精灵缓存。
 - 版本号 `m17`（新增 clean 空场景贴图；index.html / sw.js / venues_data.js / tag 同步）。
 
+### M18 消除白色高亮闪烁卡顿（性能优化，无贴图改动）
+
+- 「闪白」= 洗到 ≥85% 后剩余污渍的白色呼吸高亮。原 `ensureDirtHl` 每 0.12s 重建时做半分辨率 `getImageData` + JS 逐像素循环 + `putImageData`，并 8 次缩放绘制 1200×900 整车污渍画布生成外发光；同时 `updateStats` 每 0.07s 对四段污渍全量 `getImageData` 并在 JS 中逐像素 × 泥块（BOSS 每段 40 块）做最近块查找。
+- 优化：`ensureDirtHl` 改为纯 canvas 合成（叠画加 alpha → `source-in` 染白；外发光用已染白的 412×312 小画布 8 向偏移，不再反复缩放原图 / 读写像素），重建节流 0.08s；`initStageStats` 预计算每个采样格所属泥块的查表 `stat.best`（`Uint8Array`），`measureStage` 直接查表；`updateStats` 仅在阶段 `mud.ver` 变化（实际被擦过）时重算，其余阶段沿用上次结果。
+- 版本号 `m18`（仅代码改动；`ASSET_VER` 沿用 `m17`，老玩家不重下贴图）。
+
 ## 技术说明
 
 - 纯静态：原生 JS + Canvas 2D + WebAudio 合成音，无框架、无网络请求、无外部依赖。
