@@ -99,24 +99,70 @@ window.WASH = window.WASH || {};
     return { k: k, dx: b.ox - c.ox * k, dy: b.oy - c.oy * k, bg: b, car: c, rig: D.cars[cid].rig };
   }
 
+  /* ---------- 一体化重渲 plate（场地灯光里带车一起渲的整幅底图 + 同机位全幅 dirty 层） ---------- */
+  function hasPlate(venue, cid, key) {
+    var v = D.plates && D.plates[venue]; if (!v) return false;
+    var c = v[cid]; if (!c || !c.stations) return false;
+    if (key) return !!c.stations[key];
+    for (var i = 0; i < ORDER.length; i++) if (!c.stations[ORDER[i]]) return false;
+    return true;
+  }
+  function plateMeta(venue, cid, key) {
+    var v = D.plates && D.plates[venue];
+    return (v && v[cid] && v[cid].stations && v[cid].stations[key]) || null;
+  }
+  function viewMeta(venue, cid, key) {
+    var pm = (cid && hasPlate(venue, cid, key)) ? plateMeta(venue, cid, key) : null;
+    return pm || bgMeta(venue, key);
+  }
+  function plateKey(venue, cid, key) { return 'p:' + venue + ':' + cid + ':' + stIdx(key); }
+  function plateDirtKey(venue, cid, key) { return 'pd:' + venue + ':' + cid + ':' + stIdx(key); }
+  function plateRec(venue, cid, key, make) {
+    var k = plateKey(venue, cid, key);
+    return _imgs[k] || (make ? _reg(k, 'assets/venues/plates/' + venue + '/' + cid + '/st' + stIdx(key) + '.webp') : null);
+  }
+  function plateDirtRec(venue, cid, key, make) {
+    var k = plateDirtKey(venue, cid, key);
+    return _imgs[k] || (make ? _reg(k, 'assets/venues/plates/' + venue + '/' + cid + '/dirt_st' + stIdx(key) + '.webp') : null);
+  }
+  function plateReady(venue, cid, key) { var r = plateRec(venue, cid, key, false); return !!(r && r.ok); }
+  function plateDirtReady(venue, cid, key) { var r = plateDirtRec(venue, cid, key, false); return !!(r && r.ok); }
+
   function kick(venue, cid, light) {
     if (!hasVenue(venue)) return;
     var keys = light ? ['wide', 'front'] : ORDER;
-    for (var i = 0; i < keys.length; i++) {
-      var r = bgRec(venue, keys[i], true); if (r) _load(r);
+    if (cid && hasCar(cid) && hasPlate(venue, cid)) {
+      // plate 模式：只加载重渲底图 + 全幅 dirty；另备 wide 旧底图 + 单车贴图给进场/离场横移那一下
+      var rb0 = bgRec(venue, 'wide', true); if (rb0 && !rb0.started) _load(rb0);
+      var rc0 = carRec(cid, 'wide', true); if (rc0 && !rc0.started) _load(rc0);
+      for (var i = 0; i < keys.length; i++) {
+        var rp = plateRec(venue, cid, keys[i], true); if (rp) _load(rp);
+        var rpd = plateDirtRec(venue, cid, keys[i], true); if (rpd) _load(rpd);
+      }
+      return;
+    }
+    for (var j = 0; j < keys.length; j++) {
+      var r = bgRec(venue, keys[j], true); if (r) _load(r);
       if (cid && hasCar(cid)) {
-        var rc = carRec(cid, keys[i], true); if (rc) _load(rc);
-        var rd = dirtRec(cid, keys[i], true); if (rd) _load(rd);
+        var rc = carRec(cid, keys[j], true); if (rc) _load(rc);
+        var rd = dirtRec(cid, keys[j], true); if (rd) _load(rd);
       }
     }
   }
   function readyBg(venue, key) { var r = bgRec(venue, key, false); return !!(r && r.ok); }
   function readyCar(cid, key) { var r = carRec(cid, key, false); return !!(r && r.ok); }
   function readyDirt(cid, key) { var r = dirtRec(cid, key, false); return !!(r && r.ok); }
+  function legacyWideReady(venue, cid) { return readyBg(venue, 'wide') && readyCar(cid, 'wide'); }
   function readyForWash(venue, cid) {
     if (!has(venue, cid)) return false;
-    for (var i = 0; i < ORDER.length; i++) {
-      if (!readyBg(venue, ORDER[i]) || !readyCar(cid, ORDER[i]) || !readyDirt(cid, ORDER[i])) return false;
+    if (hasPlate(venue, cid)) {
+      for (var i = 0; i < ORDER.length; i++) {
+        if (!plateReady(venue, cid, ORDER[i]) || !plateDirtReady(venue, cid, ORDER[i])) return false;
+      }
+      return true;
+    }
+    for (var j = 0; j < ORDER.length; j++) {
+      if (!readyBg(venue, ORDER[j]) || !readyCar(cid, ORDER[j]) || !readyDirt(cid, ORDER[j])) return false;
     }
     return true;
   }
@@ -155,9 +201,37 @@ window.WASH = window.WASH || {};
     ctx.restore();
     return true;
   }
+  // plate 模式：整幅「场地+干净车」底图（自带场地灯光、落地投影、地面反光），按 plateMeta 锚点对齐到停车位
+  function drawPlate(ctx, venue, cid, key, ax, ay) {
+    if (!has(venue, cid) || !hasPlate(venue, cid, key)) return false;
+    var pm = plateMeta(venue, cid, key), r = plateRec(venue, cid, key, false);
+    if (!r || !r.ok) return false;
+    ctx.drawImage(r.img, ax - pm.ox, ay - pm.oy, pm.rw, pm.rh);
+    return true;
+  }
+  // plate 模式的脏污层：与底图同机位同尺寸全幅叠合，alpha 控制整体脏污残留比例（wide 站位用）
+  function drawPlateDirty(ctx, venue, cid, key, ax, ay, alpha) {
+    if (!has(venue, cid) || !hasPlate(venue, cid, key)) return false;
+    var pm = plateMeta(venue, cid, key), r = plateDirtRec(venue, cid, key, false);
+    if (!r || !r.ok) return false;
+    ctx.save();
+    ctx.globalAlpha = (ctx.globalAlpha === undefined ? 1 : ctx.globalAlpha) * Math.max(0, Math.min(1, alpha === undefined ? 1 : alpha));
+    ctx.drawImage(r.img, ax - pm.ox, ay - pm.oy, pm.rw, pm.rh);
+    ctx.restore();
+    return true;
+  }
   // 可擦除污渍层：把该站位 dirty 贴图按叠合公式画进 1200×900 底图同坐标系 canvas（mud.K=1, ax/ay = bg.ox/oy）
   function createMud(venue, cid, key, force) {
     if (!has(venue, cid)) return null;
+    if (hasPlate(venue, cid, key)) {
+      var pm = plateMeta(venue, cid, key), rp = plateDirtRec(venue, cid, key, false);
+      if (!force && !(rp && rp.ok)) return null;
+      var pc = document.createElement('canvas');
+      pc.width = pm.rw; pc.height = pm.rh;
+      var px = pc.getContext('2d');
+      if (rp && rp.ok) px.drawImage(rp.img, 0, 0, pm.rw, pm.rh);
+      return { canvas: pc, ctx: px, view: key, K: 1, ax: pm.ox, ay: pm.oy, w: pm.rw, h: pm.rh, ver: 0 };
+    }
     var b = bgMeta(venue, key), f = kd(venue, cid, key), r = dirtRec(cid, key, false);
     if (!force && !(r && r.ok)) return null;
     var c = document.createElement('canvas');
@@ -171,7 +245,10 @@ window.WASH = window.WASH || {};
     data: D, ORDER: ORDER, ver: VER,
     hasVenue: hasVenue, hasCar: hasCar, has: has, venueFor: venueFor, hasForCar: hasForCar,
     bgMeta: bgMeta, carMeta: carMeta, kd: kd,
+    hasPlate: hasPlate, plateMeta: plateMeta, viewMeta: viewMeta,
+    plateReady: plateReady, plateDirtReady: plateDirtReady, legacyWideReady: legacyWideReady,
     kick: kick, readyBg: readyBg, readyCar: readyCar, readyDirt: readyDirt, readyForWash: readyForWash,
-    drawAmbient: drawAmbient, drawBg: drawBg, drawClean: drawClean, drawDirty: drawDirty, createMud: createMud
+    drawAmbient: drawAmbient, drawBg: drawBg, drawClean: drawClean, drawDirty: drawDirty, createMud: createMud,
+    drawPlate: drawPlate, drawPlateDirty: drawPlateDirty
   };
 })(window.WASH);

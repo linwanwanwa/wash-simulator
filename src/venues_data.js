@@ -1,8 +1,8 @@
 /* 方案 B 场地/车辆资产元数据（由 venues_b_full v1.2 自动生成，勿手改） */
 window.WASH = window.WASH || {};
 WASH.VEN_DATA = {
- "ver": "m14",
- "note": "scheme B venues_b_full v1.2 -> game assets; image paths: assets/venues/bg/<venue>/st<i>.webp, assets/venues/cars/<rig>/<cid>/{st|dirt_st}<i>.webp",
+ "ver": "m15",
+ "note": "scheme B venues_b_full v1.2 -> game assets; image paths: assets/venues/bg/<venue>/st<i>.webp, assets/venues/cars/<rig>/<cid>/{st|dirt_st}<i>.webp; venues/plates/<venue>/<cid>/{st|dirt_st}<i>.webp = venue-integrated relit plates",
  "order": [
   "wide",
   "front",
@@ -1118,6 +1118,49 @@ WASH.VEN_DATA = {
   "阿珠洗车铺",
   "海风洗车行",
   "云湾洗车港"
- ]
+ ],
+ "plates": {
+  "plaza": {
+   "boss": {
+    "stations": {
+     "wide": {
+      "ox": 600.0,
+      "oy": 693.16,
+      "ppm": 56.2,
+      "rw": 1200,
+      "rh": 900
+     },
+     "front": {
+      "ox": 607.33,
+      "oy": 689.7,
+      "ppm": 59.6,
+      "rw": 1200,
+      "rh": 900
+     },
+     "side": {
+      "ox": 600.0,
+      "oy": 793.85,
+      "ppm": 67.04,
+      "rw": 1200,
+      "rh": 900
+     },
+     "top": {
+      "ox": 600.0,
+      "oy": 603.21,
+      "ppm": 28.09,
+      "rw": 1200,
+      "rh": 900
+     },
+     "back": {
+      "ox": 549.12,
+      "oy": 694.04,
+      "ppm": 53.95,
+      "rw": 1200,
+      "rh": 900
+     }
+    }
+   }
+  }
+ }
 };
-window.WASH.VEN_VER = 'm14';
+window.WASH.VEN_VER = 'm15';

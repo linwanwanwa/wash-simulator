@@ -308,7 +308,8 @@
     // 方案 B：每个站位一张匹配底图（1200×900），把底图整幅装进左侧场景区（HUD 下方），车心随面板开合自动居中
     var vn = venNow();
     if (vn) {
-      var vk = venStationKey(stage), bm = WASH.VEN.bgMeta(vn.venue, vk);
+      var vk = venStationKey(stage);
+      var bm = WASH.VEN.viewMeta ? WASH.VEN.viewMeta(vn.venue, G.car && G.car.veh ? G.car.veh.id : vn.cid, vk) : WASH.VEN.bgMeta(vn.venue, vk);
       var vz = Math.min(scW() / bm.rw, (H - CFG.HUD_H) / bm.rh) * (1 + 0.03 * (1 - G.panelOpen));
       vz *= zoomClamp(G.zoomUser || 1, stage);
       return { x: CFG.CAR_X + bm.rw / 2 - bm.ox, y: CFG.FLOOR_Y + bm.rh / 2 - bm.oy, z: vz };
@@ -2834,13 +2835,53 @@ function drawPanel() {
 
   /* ==================== 方案 B：场地站位渲染（底图 + clean 车 + dirty 污渍层同机位叠合） ==================== */
   // 世界坐标 = 底图像素坐标：底图锚点 (ox, oy) 对齐停车位 (CFG.CAR_X, CFG.FLOOR_Y)，车贴图按 k=bg.ppm/car.ppm 缩放
+  // 可擦除污渍层 + 85% 羽化高亮 + 金泥闪星（plate / m14 叠合共用，差异只在 meta 坐标系）
+  function drawMudLayer(key, alpha, isCur, cid, meta) {
+    var car = G.car;
+    if (!isCur || !car || !car.stages || !meta) return;
+    var ax = CFG.CAR_X, ay = CFG.FLOOR_Y;
+    var st = car.stages[G.stage];
+    if (st && st.mud && !st.wiped) {
+      var mx = ax - meta.ox, my = ay - meta.oy, mw = st.mud.canvas.width, mh = st.mud.canvas.height;
+      ctx.drawImage(st.mud.canvas, mx, my, mw, mh);
+      var hiZone = st.clean >= 0.85 || (G.stage === car.stages.length - 1 && car.clean >= 0.85);
+      if (G.state === 'wash' && G.stagePhase === 'work' && hiZone && !st.done) {
+        var hlC = ensureDirtHl(st);
+        var hPulse = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(G.time * 7));
+        ctx.save();
+        ctx.globalAlpha = alpha * hPulse;
+        ctx.drawImage(hlC, mx, my, mw, mh);
+        ctx.restore();
+      }
+      // 金泥块闪星
+      if (G.state === 'wash') {
+        var bsc = stageScale(cid);
+        for (var gi = 0; gi < st.blocks.length; gi++) {
+          var gb = st.blocks[gi];
+          if (gb.gold && !gb.paid) T.star(ctx, car.x + gb.x, car.y + gb.y - 2 * bsc, (7 + 1.8 * Math.sin(G.time * 7 + gi)) * bsc, '#ffe066');
+        }
+      }
+    }
+  }
   function drawVenueStation(vn, key, alpha, isCur) {
     var V = WASH.VEN, car = G.car, ax = CFG.CAR_X, ay = CFG.FLOOR_Y;
+    var cid = (car && car.veh.id) || vn.cid;
     ctx.save();
     ctx.globalAlpha = alpha;
     V.drawAmbient(ctx, vn.venue);
+    // plate 模式（一体化重渲组）：场地灯里带车渲好的整幅底图 + 同机位 dirty 层；进出场不再用小比例旧车贴图横移，避免尺寸跳变
+    if (car && cid && V.hasPlate && V.hasPlate(vn.venue, cid, key) && V.plateReady(vn.venue, cid, key)) {
+      V.drawPlate(ctx, vn.venue, cid, key, ax, ay);
+      if (key === 'wide') {
+        var prem = Math.max(0, Math.min(1, 1 - (car.clean || 0)));
+        if (prem > 0.004) V.drawPlateDirty(ctx, vn.venue, cid, key, ax, ay, prem);
+      } else {
+        drawMudLayer(key, alpha, isCur, cid, V.viewMeta(vn.venue, cid, key));
+      }
+      ctx.restore();
+      return;
+    }
     V.drawBg(ctx, vn.venue, key, ax, ay);
-    var cid = (car && car.veh.id) || vn.cid;
     if (car && cid && V.hasCar(cid)) {
       var cx = car.x, cy = car.y;
       V.drawClean(ctx, vn.venue, cid, key, cx, cy);
@@ -2848,30 +2889,8 @@ function drawPanel() {
         // 全景：整车剩余脏污比例 → dirty 贴图整体淡出（进场满脏 / 收工全净）
         var rem = Math.max(0, Math.min(1, 1 - (car.clean || 0)));
         if (rem > 0.004) V.drawDirty(ctx, vn.venue, cid, key, cx, cy, rem);
-      } else if (isCur && car.stages) {
-        var bm = V.bgMeta(vn.venue, key);
-        var st = car.stages[G.stage];
-        if (st && st.mud && !st.wiped) {
-          var mx = ax - bm.ox, my = ay - bm.oy, mw = st.mud.canvas.width, mh = st.mud.canvas.height;
-          ctx.drawImage(st.mud.canvas, mx, my, mw, mh);
-          var hiZone = st.clean >= 0.85 || (G.stage === car.stages.length - 1 && car.clean >= 0.85);
-          if (G.state === 'wash' && G.stagePhase === 'work' && hiZone && !st.done) {
-            var hlC = ensureDirtHl(st);
-            var hPulse = 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(G.time * 7));
-            ctx.save();
-            ctx.globalAlpha = alpha * hPulse;
-            ctx.drawImage(hlC, mx, my, mw, mh);
-            ctx.restore();
-          }
-          // 金泥块闪星
-          if (G.state === 'wash') {
-            var bsc = stageScale(cid);
-            for (var gi = 0; gi < st.blocks.length; gi++) {
-              var gb = st.blocks[gi];
-              if (gb.gold && !gb.paid) T.star(ctx, car.x + gb.x, car.y + gb.y - 2 * bsc, (7 + 1.8 * Math.sin(G.time * 7 + gi)) * bsc, '#ffe066');
-            }
-          }
-        }
+      } else {
+        drawMudLayer(key, alpha, isCur, cid, V.bgMeta(vn.venue, key));
       }
     }
     ctx.restore();
