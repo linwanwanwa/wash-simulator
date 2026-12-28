@@ -1,7 +1,7 @@
 /* 方案 B 场地/车辆资产元数据（由 venues_b_full v1.2 自动生成，勿手改） */
 window.WASH = window.WASH || {};
 WASH.VEN_DATA = {
- "ver": "m16r2",
+ "ver": "m17",
  "note": "scheme B venues_b_full v1.2 -> game assets; image paths: assets/venues/bg/<venue>/st<i>.webp, assets/venues/cars/<rig>/<cid>/{st|dirt_st}<i>.webp; venues/plates/<venue>/<cid>/{st|dirt_st}<i>.webp = venue-integrated relit plates",
  "order": [
   "wide",
@@ -2737,4 +2737,4 @@ WASH.VEN_DATA = {
   }
  }
 };
-window.WASH.VEN_VER = 'm16r2';
+window.WASH.VEN_VER = 'm17';

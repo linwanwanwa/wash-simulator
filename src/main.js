@@ -125,6 +125,7 @@
     stateT: 0,
     car: null,
     nextVehId: null,   // 收工时提前挑好的下一辆车（点「下一辆」之前就把它的贴图下好）
+    gapWait: 0,        // 车辆开走后空场景等待时长（点「下一辆」后固定 1 秒，其余沿用 carGap）
     pops: [],
     parts: [],
     pointer: { down: false, x: 460, y: 520 },   // 屏幕（虚拟 1334×750）坐标
@@ -251,7 +252,7 @@
     G.lv = 1; G.xp = 0; G.sp = 0; G.stars = 0; G.vehCounts = {}; G.rebirthModal = false;
     G.tool = 'smallGun'; G.toolsOwned = { smallGun: true };
     for (var skr in G.skills) if (G.skills.hasOwnProperty(skr)) G.skills[skr] = 0;
-    G.car = null; G.nextVehId = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
+    G.car = null; G.nextVehId = null; G.state = 'gap'; G.stateT = 0; G.gapWait = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
     G.camStage = -1; G.camAnim = null; G.cam = fullView(); G.parts.length = 0; G.pops.length = 0; G.resetArm = 0;
     G.panelOpen = 1; G.panelTarget = 1; G.zoomUser = 1;
     G.pointer.down = false; G.uiDown = false; SFX.spray(false);
@@ -304,13 +305,18 @@
     var px = 5 / stageScale(G.car.veh.id);
     return m && m.ay ? m.ay / px * WASH.SPRITE_S : 0;
   }
+  // 大车默认机位拉远一档（乘在整幅 1200×900 场景适配缩放上；边缘用同图柔焦铺底补齐）
+  var VEN_ZOOM_OUT = { bus: 0.82, truck: 0.84, mixer: 0.82, rv: 0.84, firetruck: 0.82, plane: 0.80, yacht: 0.80, rocket: 0.84, boss: 0.82 };
   function camAt(stage) {
     // 方案 B：每个站位一张匹配底图（1200×900），把底图整幅装进左侧场景区（HUD 下方），车心随面板开合自动居中
     var vn = venNow();
     if (vn) {
       var vk = venStationKey(stage);
-      var bm = WASH.VEN.viewMeta ? WASH.VEN.viewMeta(vn.venue, G.car && G.car.veh ? G.car.veh.id : vn.cid, vk) : WASH.VEN.bgMeta(vn.venue, vk);
+      var cidNow = (G.car && G.car.veh ? G.car.veh.id : vn.cid);
+      var bm = WASH.VEN.viewMeta ? WASH.VEN.viewMeta(vn.venue, cidNow, vk) : WASH.VEN.bgMeta(vn.venue, vk);
       var vz = Math.min(scW() / bm.rw, (H - CFG.HUD_H) / bm.rh) * (1 + 0.03 * (1 - G.panelOpen));
+      var back = (cidNow && VEN_ZOOM_OUT[cidNow]) || 1;
+      vz *= back;
       vz *= zoomClamp(G.zoomUser || 1, stage);
       return { x: CFG.CAR_X + bm.rw / 2 - bm.ox, y: CFG.FLOOR_Y + bm.rh / 2 - bm.oy, z: vz };
     }
@@ -961,6 +967,8 @@
     // 等玩家点「下一辆」的空档：提前挑好下一辆并把它的整套贴图下完，点按钮时基本秒出
     G.nextVehId = chooseNextVeh().id;
     kickCar(G.nextVehId);
+    // 提前把「带场地灯光的干净车精灵 + 空场景」拼好缓存，点「下一辆」时即刻可播
+    if (WASH.VEN && WASH.VEN.turnAssets) { var tvenue = WASH.VEN.venueFor(car.veh.id, G.shop); if (WASH.VEN.has(tvenue, car.veh.id)) WASH.VEN.turnAssets(tvenue, car.veh.id); }
     saveGame();
   }
 
@@ -1002,7 +1010,7 @@
     G.orbitLastId = null;
     G.camStage = -1; G.camAnim = null; G.cam = fullView();
     G.parts.length = 0; G.pops.length = 0;
-    G.state = 'gap'; G.stateT = 0;
+    G.state = 'gap'; G.stateT = 0; G.gapWait = 0;
     G.venLastVenue = WASH.VEN ? WASH.VEN.venueFor('boss', G.shop) : null;
     G.venLastCid = 'boss';
     if (G.venLastVenue && WASH.VEN) WASH.VEN.kick(G.venLastVenue, 'boss');
@@ -1037,7 +1045,7 @@
     G.orbitLastId = null;
     G.camStage = -1; G.camAnim = null; G.cam = fullView();
     G.parts.length = 0; G.pops.length = 0;
-    G.state = 'gap'; G.stateT = 0;
+    G.state = 'gap'; G.stateT = 0; G.gapWait = 0;
     idlePreloadChapter();
     saveGame();
   }
@@ -1160,10 +1168,11 @@
         G.stateT += dt;
         var q = Math.min(1, G.stateT / leaveTime());
         G.car.x = CFG.CAR_X + 720 * q * q;
-        if (q >= 1) { G.car = null; G.state = 'gap'; G.stateT = 0; }
+        if (q >= 1) { G.car = null; G.state = 'gap'; G.stateT = 0; G.gapWait = CFG.NEXT_GAP_T || 1.0; }
       } else if (G.state === 'gap') {
         G.stateT += dt;
-        if (G.stateT >= carGap()) spawnCar();
+        var gwait = G.gapWait > 0 ? G.gapWait : carGap();
+        if (G.stateT >= gwait) { G.gapWait = 0; spawnCar(); }
       }
     }
 
@@ -2872,18 +2881,121 @@ function drawPanel() {
     var pm = V.plateMeta && V.plateMeta(venue, cid, 'wide'), bm = V.bgMeta(venue, 'wide');
     return !!(pm && bm && bm.rw === pm.rw && bm.rh === pm.rh && Math.abs(bm.ox - pm.ox) < 0.6 && Math.abs(bm.oy - pm.oy) < 0.6 && Math.abs(bm.ppm - pm.ppm) < 0.25);
   }
+  /* ==================== 车门进出场：车开进/开出场景里的门，空场景等 1 秒 ==================== */
+  // 坐标均为 1200×900 场景像素（锚点 ox/oy 取 wide plate meta）；p1=门口，p2=门内
+  var TURN_PATH = {
+    small_wang:    { p1: [915, 438], p2: [915, 330], s1: 0.42, s2: 0.20, shadowW: 150, clip: [[736, 205], [1092, 195], [1102, 452], [732, 430]] },
+    small_azhu:    { p1: [915, 438], p2: [915, 330], s1: 0.42, s2: 0.20, shadowW: 150, clip: [[736, 205], [1092, 195], [1102, 452], [732, 430]] },
+    small_haifeng: { p1: [915, 438], p2: [915, 330], s1: 0.42, s2: 0.20, shadowW: 150, clip: [[736, 205], [1092, 195], [1102, 452], [732, 430]] },
+    small_yunwan:  { p1: [915, 438], p2: [915, 330], s1: 0.42, s2: 0.20, shadowW: 150, clip: [[736, 205], [1092, 195], [1102, 452], [732, 430]] },
+    bigbay:        { p1: [760, 436], p2: [760, 322], s1: 0.30, s2: 0.14, shadowW: 165, clip: [[652, 202], [864, 198], [868, 446], [650, 432]] },
+    hangar:        { p1: [338, 428], p2: [272, 398], s1: 0.46, s2: 0.22, shadowW: 200, rot: -0.03, clip: [[112, 98], [532, 168], [530, 392], [140, 392]] },
+    dock:          { p1: [930, 425], p2: [1140, 335], s1: 0.38, s2: 0.10, shadowW: 0, clip: null },
+    plaza:         { p1: [365, 598], p2: [282, 498], s1: 0.54, s2: 0.36, shadowW: 210, clip: [[195, 382], [358, 378], [354, 588], [190, 590]] }
+  };
+  function venueCoverIfNeeded(vn, key, cid) {
+    var V = WASH.VEN;
+    if (!V || !V.drawPlateCover || !cid) return false;
+    var bm = V.viewMeta ? V.viewMeta(vn.venue, cid, key) : null;
+    if (!bm) return false;
+    var fit = Math.min(scW() / bm.rw, (H - CFG.HUD_H) / bm.rh) * (1 + 0.03 * (1 - G.panelOpen));
+    if (G.cam.z >= fit * 0.985) return false;
+    var vw = scW() / G.cam.z, vh = H / G.cam.z;
+    V.drawPlateCover(ctx, vn.venue, cid, key, CFG.CAR_X, CFG.FLOOR_Y, G.cam.x - vw / 2, G.cam.y - vh / 2, vw, vh);
+    return true;
+  }
+  function drawTurnVehicle(vn, cid, ax, ay, alpha) {
+    var V = WASH.VEN, t = V.turnAssets && V.turnAssets(vn.venue, cid);
+    if (!t) return;
+    var cfg = TURN_PATH[vn.venue]; if (!cfg) return;
+    var car = G.car;
+    var dur = G.state === 'leave' ? leaveTime() : enterTime();
+    var p = Math.max(0, Math.min(1, G.stateT / dur));
+    var e = easeInOut(p);
+    var u = G.state === 'leave' ? e : 1 - e;   // 0 = 停在车位；1 = 已进到门里
+    var ox = t.pm.ox, oy = t.pm.oy;
+    var K = 0.58, x, y, s;
+    if (u <= K) {
+      var q = u / K;
+      x = ox + (cfg.p1[0] - ox) * q; y = oy + (cfg.p1[1] - oy) * q; s = 1 + (cfg.s1 - 1) * q;
+    } else {
+      var q2 = (u - K) / (1 - K);
+      x = cfg.p1[0] + (cfg.p2[0] - cfg.p1[0]) * q2; y = cfg.p1[1] + (cfg.p2[1] - cfg.p1[1]) * q2; s = cfg.s1 + (cfg.s2 - cfg.s1) * q2;
+    }
+    var rot = (cfg.rot || 0) * Math.min(1, u / K);
+    var fade = u > 0.9 ? Math.max(0, 1 - (u - 0.9) / 0.1) : 1;
+    var offX = ax - ox, offY = ay - oy;
+    var wx = offX + x, wy = offY + y;
+    ctx.save();
+    if (u > 0.56 && cfg.clip && cfg.clip.length) {
+      ctx.beginPath();
+      for (var i = 0; i < cfg.clip.length; i++) {
+        var pt = cfg.clip[i], px = offX + pt[0], py = offY + pt[1];
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.clip();
+    }
+    if (cfg.shadowW && fade > 0.02) {
+      var sw = cfg.shadowW * s;
+      ctx.save();
+      ctx.globalAlpha = alpha * fade * 0.34;
+      ctx.translate(wx, wy + 3 * s);
+      ctx.scale(1, 0.26);
+      var gr = ctx.createRadialGradient(0, 0, sw * 0.12, 0, 0, sw);
+      gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, sw, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    function blit(spr, aMul) {
+      if (!spr) return;
+      ctx.save();
+      ctx.globalAlpha = alpha * fade * aMul;
+      ctx.translate(wx, wy);
+      ctx.scale(s, s);
+      if (rot) ctx.rotate(rot);
+      ctx.drawImage(spr, -ox, -oy, t.w, t.h);
+      ctx.restore();
+    }
+    blit(t.sprite, 1);
+    if (car && (car.clean || 0) < 0.996) blit(t.dirt, Math.max(0, 1 - (car.clean || 0)));
+    ctx.restore();
+  }
   function drawVenueStation(vn, key, alpha, isCur) {
     var V = WASH.VEN, car = G.car, ax = CFG.CAR_X, ay = CFG.FLOOR_Y;
     var cid = (car && car.veh.id) || vn.cid;
     ctx.save();
     ctx.globalAlpha = alpha;
     V.drawAmbient(ctx, vn.venue);
-    // 进场 / 离场横移：普通车用旧 wide 底图 + clean 车贴图播车开进来/开出去；巨无霸（机位已换）保持 plate 静止
-    var useSlide = !!(car && cid && !car.boss && key === 'wide' && (G.state === 'enter' || G.state === 'leave') &&
+    var canTurn = !!(V.turnReady && V.turnReady(vn.venue, cid));
+    // 新进出场：车从场景门开走 → 空场景 1 秒 → 下一辆从同一扇门开进来（含巨无霸城门）
+    if (car && cid && key === 'wide' && (G.state === 'enter' || G.state === 'leave') && TURN_PATH[vn.venue] && canTurn) {
+      var covT = venueCoverIfNeeded(vn, key, cid);
+      V.drawTurnBg(ctx, vn.venue, cid, ax, ay, covT);
+      drawTurnVehicle(vn, cid, ax, ay, alpha);
+      ctx.restore();
+      return;
+    }
+    // 空档期：展示同机位「场地+灯光」无车空场景（不再闪回旧空底图）
+    if (!car && key === 'wide' && V.drawCleanBg && V.cleanReady && V.cleanReady(vn.venue)) {
+      var covG = cid ? venueCoverIfNeeded(vn, key, cid) : false;
+      var drewClean = V.drawCleanBg(ctx, vn.venue, cid || null, ax, ay, covG);
+      if (drewClean) { ctx.restore(); return; }
+    }
+    // 下一辆已经从「门内」开始进场但车精灵还没拼好：先用同机位无车空场景垫底，避免整辆 plate 突然闪现
+    if (car && cid && key === 'wide' && G.state === 'enter' && TURN_PATH[vn.venue] && !canTurn) {
+      var covE = venueCoverIfNeeded(vn, key, cid);
+      if (!(V.drawCleanBg && V.drawCleanBg(ctx, vn.venue, cid, ax, ay, covE))) V.drawBg(ctx, vn.venue, key, ax, ay);
+      ctx.restore();
+      return;
+    }
+    // 进场 / 离场横移兜底：仅在无车门路径配置的旧场地使用
+    var useSlide = !!(car && cid && !car.boss && key === 'wide' && (G.state === 'enter' || G.state === 'leave') && !TURN_PATH[vn.venue] &&
       V.legacyWideReady && V.legacyWideReady(vn.venue, cid) && legacyWideMatch(V, vn.venue, cid));
     // plate 模式（一体化重渲组）：场地灯里带车渲好的整幅底图 + 同机位 dirty 层
     if (!useSlide && car && cid && V.hasPlate && V.hasPlate(vn.venue, cid, key) && V.plateReady(vn.venue, cid, key)) {
-      V.drawPlate(ctx, vn.venue, cid, key, ax, ay);
+      var covP = venueCoverIfNeeded(vn, key, cid);
+      if (covP && V.drawPlateSoft) V.drawPlateSoft(ctx, vn.venue, cid, key, ax, ay);
+      else V.drawPlate(ctx, vn.venue, cid, key, ax, ay);
       if (key === 'wide') {
         var prem = Math.max(0, Math.min(1, 1 - (car.clean || 0)));
         if (prem > 0.004) V.drawPlateDirty(ctx, vn.venue, cid, key, ax, ay, prem);
@@ -3172,7 +3284,7 @@ function drawPanel() {
     G.chapter = 0; G.chapterBase = 0; G.chapterDone = false; G.bannerT = 0; G.openBannerT = 0; G.page = 0;
     G.bossDone = false; G.bossActive = false; G.ending = false;
     G.tool = 'smallGun'; G.toolsOwned = { smallGun: true };
-    G.car = null; G.nextVehId = null; G.state = 'gap'; G.stateT = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
+    G.car = null; G.nextVehId = null; G.state = 'gap'; G.stateT = 0; G.gapWait = 0; G.stage = 0; G.stagePhase = 'intro'; G.stageT = 0; G.statAcc = 0;
     G.camStage = -1; G.camAnim = null; G.cam = fullView(); G.parts.length = 0; G.pops.length = 0; G.resetArm = 0;
     G.cards = {}; G.bumps = {}; G.tabAnim = 1; G.toolPopT = 1; G.chipPopT = 1; G.bannerInT = 1; G.rebirthT = 1;
     G.pointer.down = false; G.uiDown = false; SFX.spray(false);

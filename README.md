@@ -191,6 +191,14 @@
 - 修复：`cars.js` 新增 `maskPlateStageDirt(mud, stageIdx)`，在 `main.js` 初始化四段污渍 canvas 时按阶段把 dirty 层裁到本阶段车身区域（车头左前 36% / 车身侧面中段 44% / 顶部上半 46% / 车尾右后 36%，圆角柔边），再做泥块分布与统计；四段区域各自覆盖不同部位，不再每段整辆车重洗。
 - 版本号 `m16r2`（仅代码改动，贴图沿用 m16 资产）。
 
+### M17 大车机位拉远 + 车门进出场（车开走 → 空场景 1 秒 → 下一辆开进来）
+
+- 大车默认机位拉远一档：`main.js` 新增 `VEN_ZOOM_OUT`（bus/truck/mixer/rv/firetruck/plane/yacht/rocket/boss 按 0.80~0.84 缩放全景与特写机位），拉远露出的外框用同图柔焦铺底 + 场景边缘羽化过渡（`venues.js` 的 `drawPlateCover` / `drawPlateSoft` / `_softCanvas`，均缓存，不逐帧模糊）。
+- 新增 8 张同机位无车空场景 `assets/venues/clean/<venue>_wide.webp`（Blender 按 plate 同一相机渲的 clean wide，plaza 为 boss 机位）。
+- 运行时从 wide plate 按 dirty 层车身轮廓（外扩 2px 盖住描边）裁出带场地光照的「车精灵」与污渍精灵，空场景直接用同机位 clean 图，不再用旧透明车 alpha 抠图补洞，消除车位拼接块/白边。
+- 进出场动画：点「下一辆」/收工后，车沿 `TURN_PATH` 开向场景门口并从门框内裁剪缩放（老王/阿朱/海风/云湾卷帘门、大车房卷帘门、云湾机库大门、码头外海水面、plaza 城堡门），离场结束进入 `gap` 空场景等待 `CFG.NEXT_GAP_T = 1.0s`，随后下一辆从同一扇门倒放进场（`ENTER_T=1.25s`、`LEAVE_T=1.15s`），`settle()` 时预热当前车精灵缓存。
+- 版本号 `m17`（新增 clean 空场景贴图；index.html / sw.js / venues_data.js / tag 同步）。
+
 ## 技术说明
 
 - 纯静态：原生 JS + Canvas 2D + WebAudio 合成音，无框架、无网络请求、无外部依赖。
