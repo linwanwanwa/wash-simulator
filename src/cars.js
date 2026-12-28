@@ -359,6 +359,61 @@ window.WASH = window.WASH || {};
     }
     mud.ver = (mud.ver || 0) + 1;
   };
+  // M16r2：plate 模式的 4 张站位 dirty 贴图每张都渲了「整车污渍」，如果直接用，
+  // 每个阶段都要把整车重新洗一遍（车头洗完侧面又有、车顶洗完车尾又有）。
+  // 这里按阶段把 dirty 层裁到本阶段负责的车身区域：车头左前 / 车身侧面中段 / 车顶上部 / 车尾右后，
+  // 四段拼合覆盖整车且尽量不重叠，避免同一部位在四个机位重复洗。
+  var PLATE_STAGE_REGION = [
+    [0.00, 0.36, 0.14, 1.00],   // 0 车头 / 机头 / 船头 / 火箭头：画面左前下半
+    [0.28, 0.72, 0.30, 1.00],   // 1 车身侧面：画面中段中下部
+    [0.20, 0.80, 0.00, 0.46],   // 2 车顶 / 货箱顶 / 机翼顶面 / 甲板顶面：画面上半
+    [0.64, 1.00, 0.14, 1.00]    // 3 车尾 / 尾翼 / 船尾 / 驾驶舱尾：画面右后
+  ];
+  W.maskPlateStageDirt = function (mud, stageIdx) {
+    if (!mud || !mud.canvas) return;
+    var src = mud.canvas, W0 = src.width, H0 = src.height;
+    var tw = 110, th = 84, tc = document.createElement('canvas');
+    tc.width = tw; tc.height = th;
+    var tx0 = tc.getContext('2d');
+    tx0.drawImage(src, 0, 0, tw, th);
+    var td = tx0.getImageData(0, 0, tw, th).data;
+    var bx0 = tw, bx1 = -1, by0 = th, by1 = -1;
+    for (var y = 0; y < th; y++) for (var x = 0; x < tw; x++) {
+      if (td[(y * tw + x) * 4 + 3] > 24) {
+        if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+      }
+    }
+    if (bx1 < bx0 || by1 < by0) return;
+    var sx = W0 / tw, sy = H0 / th;
+    var cx0 = bx0 * sx, cx1 = (bx1 + 1) * sx, cy0 = by0 * sy, cy1 = (by1 + 1) * sy;
+    var fr = PLATE_STAGE_REGION[Math.max(0, Math.min(3, stageIdx | 0))];
+    var x0 = cx0 + fr[0] * (cx1 - cx0), x1 = cx0 + fr[1] * (cx1 - cx0);
+    var y0 = cy0 + fr[2] * (cy1 - cy0), y1 = cy0 + fr[3] * (cy1 - cy0);
+    if (x1 - x0 < 8 || y1 - y0 < 8) return;
+    // 圆角矩形 + 柔边蒙版（shadowBlur 羽化），destination-in 只保留本阶段区域内的污渍
+    var t = document.createElement('canvas'); t.width = W0; t.height = H0;
+    var tx = t.getContext('2d');
+    var inset = 10, rad = Math.max(8, Math.min(x1 - x0, y1 - y0) * 0.14);
+    var rx0 = x0 + inset, ry0 = y0 + inset, rx1 = x1 - inset, ry1 = y1 - inset;
+    tx.save();
+    tx.fillStyle = '#fff';
+    tx.shadowColor = '#fff'; tx.shadowBlur = 18;
+    tx.beginPath();
+    tx.moveTo(rx0 + rad, ry0); tx.lineTo(rx1 - rad, ry0); tx.quadraticCurveTo(rx1, ry0, rx1, ry0 + rad);
+    tx.lineTo(rx1, ry1 - rad); tx.quadraticCurveTo(rx1, ry1, rx1 - rad, ry1);
+    tx.lineTo(rx0 + rad, ry1); tx.quadraticCurveTo(rx0, ry1, rx0, ry1 - rad);
+    tx.lineTo(rx0, ry0 + rad); tx.quadraticCurveTo(rx0, ry0, rx0 + rad, ry0);
+    tx.closePath();
+    tx.fill();
+    tx.fill();   // 叠画一次让内部保持实白，边缘只留柔化
+    tx.restore();
+    var m = mud.ctx || (mud.ctx = src.getContext('2d'));
+    m.save();
+    m.globalCompositeOperation = 'destination-in';
+    m.drawImage(t, 0, 0);
+    m.restore();
+    mud.ver = (mud.ver || 0) + 1;
+  };
   // 把泥块重新均匀分布到实际裁好的污渍区域内（让分块计数 / 金块闪光位置与真实脏污对齐）
   W.spreadBlocksOnDirt = function (mud, blocks) {
     if (!blocks || !blocks.length) return;

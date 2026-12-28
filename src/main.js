@@ -717,6 +717,8 @@
         vst.mud = V.createMud(vn.venue, id, keys[vi], !!force);
         if (!vst.mud) return false;
         if (!force && car.boss) { WASH.boostDirt(vst.mud, 2); if (car.phase > 0) WASH.flipDirt(vst.mud, car.phase); }
+        // M16r2：plate 的 dirty 贴图是整车污渍，按阶段裁到本阶段区域（车头/侧面/顶部/车尾），避免四段重复洗同一块车身
+        if (!force && WASH.maskPlateStageDirt) WASH.maskPlateStageDirt(vst.mud, vi);
         if (!force) WASH.spreadBlocksOnDirt(vst.mud, vst.blocks);
         WASH.paintGoldDirt(vst.mud, vst.blocks);
         initStageStats(vst);
