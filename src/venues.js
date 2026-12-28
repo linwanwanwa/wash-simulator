@@ -32,28 +32,41 @@ window.WASH = window.WASH || {};
     im.decoding = 'async';
     if (/^https?:/i.test(rec.url)) im.crossOrigin = 'anonymous';
     var bs = (typeof window !== 'undefined' && window.WASH_ASSET_BASES) || null;
-    var tries = 0, round = 0, timer = 0;
-    im.onload = function () { rec.ok = im.naturalWidth > 0; tries = 0; round = 0; };
-    if (bs && bs.length > 1) {
-      im.onerror = function () {
-        clearTimeout(timer);
-        tries++;
-        if (tries < bs.length) {
-          var alt = _alt(im.src);
-          if (alt) { im.src = alt; return; }
-        }
-        round++;
-        var wait = Math.min(15000, 3000 * round);
-        (function retry() {
-          timer = setTimeout(function () {
-            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { retry(); return; }
-            tries = 0;
-            im.removeAttribute('src');
-            im.src = rec.url;
-          }, wait);
-        })();
-      };
+    var tries = 0, round = 0, timer = 0, srcTimer = 0;
+    function clearSrc() { clearTimeout(srcTimer); srcTimer = 0; }
+    function armSrc() {
+      clearSrc();
+      // 非最后一个源 4 秒没加载完就换下一个源（避免某个镜像挂起时一直卡在它上面）；最后兜底源不设超时
+      if (!bs || bs.length < 2 || tries >= bs.length - 1) return;
+      srcTimer = setTimeout(function () { failover(); }, 4000);
     }
+    function scheduleRetry() {
+      round++;
+      var wait = Math.min(15000, 3000 * round);
+      (function retry() {
+        timer = setTimeout(function () {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { retry(); return; }
+          tries = 0;
+          im.removeAttribute('src');
+          im.src = rec.url;
+          armSrc();
+        }, wait);
+      })();
+    }
+    function failover() {
+      clearSrc();
+      tries++;
+      if (bs && tries < bs.length) {
+        var alt = _alt(im.src);
+        if (alt && alt !== im.src) { im.src = alt; armSrc(); return; }
+      }
+      scheduleRetry();
+    }
+    im.onload = function () { clearSrc(); rec.ok = im.naturalWidth > 0; tries = 0; round = 0; };
+    if (bs && bs.length > 1) {
+      im.onerror = function () { failover(); };
+    }
+    rec.arm = armSrc;
     _imgs[key] = rec;
     return rec;
   }
@@ -61,6 +74,7 @@ window.WASH = window.WASH || {};
     if (rec.started) return;
     rec.started = true;
     rec.img.src = rec.url;
+    if (rec.arm) rec.arm();
   }
 
   /* ---------- 元数据 ---------- */

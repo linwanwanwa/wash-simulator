@@ -179,6 +179,12 @@
 - 未收录 plate 的组继续兜底走 m14 旧叠合逻辑，不影响旧存档与流程。
 - 版本号 `m16`：`index.html` VER / CDN BASE、`sw.js` APP_VER / ASSET_VER / CDN、`venues_data.js` VEN_VER、tag `m16` 同步。
 
+### M16r1 镜像兜底与开屏等待修复
+
+- `venues.js` 图片加载补上「每个非最后镜像源 4 秒无响应自动换源」超时（原来只在 onerror 换源，镜像挂起时整组 plate 会一直卡住）；最后兜底 GitHub Pages 不设超时。
+- 开屏等待上限 20s → 45s，主流程污渍未就绪的兜底等待放宽到 20s / 巨无霸 30s（开屏期间 60s），避免慢网下提前用空白污渍层与空白场景进游戏；开屏必须等首车 10 张 plate 贴图全就绪后再淡出。
+- 版本号 `m16r1`（仅代码改动，贴图沿用 m16 全量 plate 资产）。
+
 ## 技术说明
 
 - 纯静态：原生 JS + Canvas 2D + WebAudio 合成音，无框架、无网络请求、无外部依赖。

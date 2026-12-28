@@ -1109,7 +1109,9 @@
           ensureCarDirt(car);
           if (!car.dirtReady) {
             car.dirtWait += dt;
-            if (car.dirtWait > (window.__washBootHold ? 20 : (car.boss ? 12 : 8))) ensureCarDirt(car, true);
+            // plate 贴图会按镜像逐个兜底，慢网下别太早退回空白层（开屏期间最多等 45 秒由开屏兜底）
+            var dirtLim = window.__washBootHold ? 60 : (car.boss ? 30 : 20);
+            if (car.dirtWait > dirtLim) ensureCarDirt(car, true);
           }
         }
         if (G.stagePhase === 'intro' || G.stagePhase === 'toNext') {
