@@ -14,34 +14,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download package parts
+      - name: Download code package
         run: |
-          URLS=(
-            "https://aka.doubaocdn.com/s/wVaBFBIfRV?p=0"
-            "https://aka.doubaocdn.com/s/OTRUeVbMrq?p=1"
-            "https://aka.doubaocdn.com/s/oT4dvIMbto?p=2"
-            "https://aka.doubaocdn.com/s/7jipdGR995?p=3"
-            "https://aka.doubaocdn.com/s/zdkqND4gqv?p=4"
-          )
-          rm -rf /tmp/pkgs && mkdir -p /tmp/pkgs
-          for i in 0 1 2 3 4; do
-            (
-              for attempt in 1 2 3; do
-                if curl -4 -L --fail --connect-timeout 15 --max-time 150 --speed-limit 20480 --speed-time 30 -o /tmp/pkgs/p$i.zip "${URLS[$i]}" && unzip -tq /tmp/pkgs/p$i.zip >/dev/null; then echo "part$i ok"; break; fi
-                echo "part$i attempt $attempt failed"; sleep 3
-              done
-            ) &
+          URL="https://aka.doubaocdn.com/s/G6UVZTZhCF?r=1"
+          ok=0
+          for i in 1 2 3 4 5; do
+            if curl -4 -L --fail --connect-timeout 15 --max-time 60 --speed-limit 10240 --speed-time 20 -o /tmp/pkg.zip "$URL" && unzip -tq /tmp/pkg.zip >/dev/null; then ok=1; break; fi
+            echo "attempt $i failed"; sleep 3
           done
-          wait
-          for i in 0 1 2 3 4; do
-            test -s /tmp/pkgs/p$i.zip || { echo "missing p$i"; exit 1; }
-            unzip -tq /tmp/pkgs/p$i.zip || exit 1
-          done
-          ls -l /tmp/pkgs
-          rm -rf /tmp/pkg && mkdir -p /tmp/pkg
-          for i in 0 1 2 3 4; do unzip -o -q /tmp/pkgs/p$i.zip -d /tmp/pkg; done
+          if [ "$ok" != "1" ]; then echo "download failed"; exit 1; fi
+          ls -l /tmp/pkg.zip
+          rm -rf /tmp/pkg && mkdir -p /tmp/pkg && unzip -o -q /tmp/pkg.zip -d /tmp/pkg
           ls -la /tmp/pkg/wash-mobile | head -20
-      - name: Copy files
+      - name: Copy code files
         run: |
           SRC=/tmp/pkg/wash-mobile
           rm -rf src
@@ -50,21 +35,16 @@ jobs:
           cp "$SRC/manifest.json" ./manifest.json
           cp "$SRC/README.md" ./README.md
           cp "$SRC/sw.js" ./sw.js
-          mkdir -p assets/venues
-          rm -rf assets/venues/plates
-          cp -r "$SRC/assets/venues/plates" assets/venues/plates
           test -d assets/venues/bg
           test -d assets/venues/cars
-          ls assets/venues/bg | wc -l
-          ls assets/venues/cars/small | wc -l
-          ls assets/venues/cars/std | wc -l
           find assets/venues/plates -type f | wc -l
+          grep -n "m16r1" index.html | head -5
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "feat: M16 全量41组车辆与场地灯光一体化重渲上线（含巨无霸 2.2×）" || echo "nothing to commit"
+          git commit -m "fix: M16r1 镜像超时兜底与开屏等待修复（保留 m16 全量 plate 资产）" || echo "nothing to commit"
           git push
       - name: Tag release for jsDelivr
         run: |
-          git tag -f m16
-          git push -f origin m16
+          git tag -f m16r1
+          git push -f origin m16r1
